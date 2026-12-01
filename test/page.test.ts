@@ -109,6 +109,21 @@ describe('button-group: one row of one-line buttons, or one full-width column wi
     )
     expect(f?.ok ?? true).toBe(true)
   })
+  it('fails a nav whose button words take two lines (a top bar squeezed on a phone)', async () => {
+    const f = await rule(
+      '<nav class="card row"><button style="width:70px">Waits on me</button><button style="width:70px">New channel</button></nav>',
+      'button-group',
+    )
+    expect(f?.ok).toBe(false)
+    expect(f?.got).toContain('2 lines in a nav')
+  })
+  it('passes a nav that wraps whole buttons, each on one line', async () => {
+    const f = await rule(
+      '<nav class="card row" style="flex-wrap:wrap"><button style="flex:none">Waits on me</button><button style="flex:none">Talk</button><button style="flex:none">New channel</button></nav>',
+      'button-group',
+    )
+    expect(f?.ok ?? true).toBe(true)
+  })
   it('passes a narrow quiet (text-only) button under full-width buttons in a column', async () => {
     const f = await rule('<div class="card stack"><button class="primary">Plan the move</button><button class="quiet" style="width:auto;align-self:flex-start">Search all</button></div>', 'button-group')
     expect(f?.ok).toBe(true)

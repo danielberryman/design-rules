@@ -28,8 +28,9 @@ export interface PageModel {
   past: { name: string; right: number }[]
   /** Buttons whose words a part (the button or one around it) cuts off, and by how much. */
   cuts: { name: string; by: number }[]
-  /** Groups of two or more buttons with one parent; inner is the parent's content box. */
-  groups: { name: string; inner: Rect; buttons: PageButton[] }[]
+  /** Groups of two or more buttons with one parent; inner is the parent's content box. nav: the group is a nav, tab
+   *  list, menu or toolbar, so only its words are checked (each button one line), not its shape. */
+  groups: { name: string; inner: Rect; nav: boolean; buttons: PageButton[] }[]
 }
 
 export function collectPage(roles: PageRoles): PageModel {
@@ -104,7 +105,8 @@ export function collectPage(roles: PageRoles): PageModel {
   const buttons = [...document.querySelectorAll(roles.buttons)].filter(shown)
   const isPrimary = (el: Element) => !!roles.primary && el.matches(roles.primary)
   const isQuiet = (el: Element) => !!roles.quiet && el.matches(roles.quiet)
-  // Buttons in a nav, tab list, menu or toolbar move around the page; they are not a group of actions.
+  // Buttons in a nav, tab list, menu or toolbar move around the page; they are not a group of actions, so their shape
+  // is free (a row may wrap whole buttons). Their words still keep one line each.
   const NOT_GROUP = 'nav, [role=navigation], [role=tablist], [role=menu], [role=menubar], [role=toolbar], [role=listbox]'
 
   // Cut words: a clipping part, from the button up to the page, ends before the words do.
@@ -126,13 +128,14 @@ export function collectPage(roles: PageRoles): PageModel {
   for (const b of buttons) if (b.parentElement) byParent.set(b.parentElement, [...(byParent.get(b.parentElement) ?? []), b])
   const groups: PageModel['groups'] = []
   for (const [parent, bs] of byParent) {
-    if (bs.length < 2 || parent.closest(NOT_GROUP)) continue
+    if (bs.length < 2) continue
     const s = getComputedStyle(parent)
     const c = clipBox(parent)
     const inner = { top: c.top + px(s.paddingTop), left: c.left + px(s.paddingLeft), bottom: c.bottom - px(s.paddingBottom), right: c.right - px(s.paddingRight) }
     groups.push({
       name: nameOf(parent),
       inner,
+      nav: !!parent.closest(NOT_GROUP),
       buttons: bs.map((b) => {
         const r = b.getBoundingClientRect()
         return { name: nameOf(b), rect: { top: r.top, left: r.left, bottom: r.bottom, right: r.right }, lines: lineCount(wordRects(b)), primary: isPrimary(b), quiet: isQuiet(b) }
@@ -188,11 +191,15 @@ export const PAGE_RULES: readonly PageRule[] = [
   {
     id: 'button-group',
     n: 'B5',
-    says: 'A group of buttons is one row of one-line buttons, or one full-width column with the main button on top (Carbon, Apple, Fluent, GOV.UK).',
+    says: 'A group of buttons is one row of one-line buttons, or one full-width column with the main button on top; in a nav, each button keeps one line (Carbon, Apple, Fluent, GOV.UK).',
     test: (m) => {
       if (m.groups.length === 0) return null
       const bad: string[] = []
       for (const g of m.groups) {
+        if (g.nav) {
+          for (const b of g.buttons) if (b.lines > 1) bad.push(`${g.name}: ${b.name} has ${b.lines} lines in a nav`)
+          continue
+        }
         const s = shape(g.buttons)
         if (s === 'part') {
           bad.push(`${g.name}: wraps part of the way`)
