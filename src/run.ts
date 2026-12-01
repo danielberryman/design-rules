@@ -9,6 +9,8 @@ export interface Variant {
   name: string
   /** Added to each page URL. */
   query?: string
+  /** Storybook globals, such as { theme: 'dark' }. A story loads once and switches each variant in the page. */
+  globals?: Record<string, string>
 }
 
 export interface Config {
@@ -34,6 +36,8 @@ export interface Failure {
 interface Target {
   label: string
   url: string
+  /** A Storybook story: it can switch globals in the page. */
+  story?: boolean
 }
 
 /** The pages to open: the plain URLs, then every story under the title prefix. */
@@ -45,13 +49,37 @@ export async function targets(cfg: Config): Promise<Target[]> {
     const index = (await (await fetch(`${base}/index.json`)).json()) as { entries: Record<string, { type: string; id: string; title: string }> }
     for (const e of Object.values(index.entries)) {
       if (e.type !== 'story' || (sb.titlePrefix && !e.title.startsWith(sb.titlePrefix))) continue
-      out.push({ label: e.id, url: `${base}/iframe.html?id=${encodeURIComponent(e.id)}&viewMode=story` })
+      out.push({ label: e.id, url: `${base}/iframe.html?id=${encodeURIComponent(e.id)}&viewMode=story`, story: true })
     }
   }
   return cfg.only ? out.filter((t) => t.label.includes(cfg.only!) || t.url.includes(cfg.only!)) : out
 }
 
 const withQuery = (url: string, q?: string) => (q ? `${url}${url.includes('?') ? '&' : '?'}${q}` : url)
+/** A variant's query: its own, then its globals in Storybook's URL form. */
+const queryOf = (v: Variant) =>
+  [v.query, v.globals && `globals=${Object.entries(v.globals).map(([k, x]) => `${k}:${x}`).join(';')}`].filter(Boolean).join('&') || undefined
+
+/** Switch a loaded story's globals and wait until Storybook draws it again. */
+async function switchGlobals(page: Page, globals: Record<string, string>) {
+  await page.evaluate(
+    (g) =>
+      new Promise<void>((resolve, reject) => {
+        const ch = (window as unknown as { __STORYBOOK_ADDONS_CHANNEL__?: { on: Function; off: Function; emit: Function } }).__STORYBOOK_ADDONS_CHANNEL__
+        if (!ch) return reject(new Error('no Storybook channel'))
+        const timer = setTimeout(() => reject(new Error('Storybook did not draw the story again')), 10000)
+        const done = () => {
+          clearTimeout(timer)
+          ch.off('storyRendered', done)
+          resolve()
+        }
+        ch.on('storyRendered', done)
+        ch.emit('updateGlobals', { globals: g })
+      }),
+    globals,
+  )
+  await settle(page)
+}
 
 async function settle(page: Page) {
   await page.waitForLoadState('networkidle').catch(() => undefined)
@@ -85,8 +113,7 @@ export interface Report {
 
 export async function run(cfg: Config): Promise<Report> {
   const list = await targets(cfg)
-  const variants = cfg.variants?.length ? cfg.variants : [{ name: 'default' }]
-  const jobs = list.flatMap((t) => variants.map((v) => ({ t, v })))
+  const variants: Variant[] = cfg.variants?.length ? cfg.variants : [{ name: 'default' }]
   const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [] }
   const browser = await chromium.launch()
   try {
@@ -94,37 +121,50 @@ export async function run(cfg: Config): Promise<Report> {
     let next = 0
     const worker = async () => {
       const page = await context.newPage()
-      while (next < jobs.length) {
-        const { t, v } = jobs[next++]
-        try {
-          await open(page, withQuery(t.url, v.query))
-        } catch (e) {
-          report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)
-          continue
-        }
-        // A dev server can reload the page while it is measured ("Execution context was destroyed"):
-        // open it again and measure once more.
-        const measure = async (roles: ComponentRoles) => {
+      while (next < list.length) {
+        const t = list[next++]
+        // A story loads once; each later variant with globals switches in the page. Anything else loads again.
+        let loaded = false
+        for (const v of variants) {
+          const url = withQuery(t.url, queryOf(v))
           try {
-            return await page.evaluate(collect, roles)
-          } catch {
-            await open(page, withQuery(t.url, v.query))
-            return await page.evaluate(collect, roles)
+            if (loaded && t.story && v.globals) {
+              try {
+                await switchGlobals(page, v.globals)
+              } catch {
+                await open(page, url)
+              }
+            } else await open(page, url)
+            loaded = true
+          } catch (e) {
+            report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)
+            loaded = false
+            continue
           }
-        }
-        for (const roles of cfg.components) {
-          for (const m of await measure(roles)) {
-            report.boxes++
-            for (const f of check(m.model)) {
-              report.checks++
-              if (!f.ok) report.failures.push({ page: t.label, variant: v.name, where: m.where, finding: f })
+          // A dev server can reload the page while it is measured ("Execution context was destroyed"):
+          // open it again and measure once more.
+          const measure = async (roles: ComponentRoles) => {
+            try {
+              return await page.evaluate(collect, roles)
+            } catch {
+              await open(page, url)
+              return await page.evaluate(collect, roles)
+            }
+          }
+          for (const roles of cfg.components) {
+            for (const m of await measure(roles)) {
+              report.boxes++
+              for (const f of check(m.model)) {
+                report.checks++
+                if (!f.ok) report.failures.push({ page: t.label, variant: v.name, where: m.where, finding: f })
+              }
             }
           }
         }
       }
       await page.close()
     }
-    await Promise.all(Array.from({ length: Math.min(cfg.concurrency ?? 4, jobs.length) }, worker))
+    await Promise.all(Array.from({ length: Math.min(cfg.concurrency ?? 4, list.length) }, worker))
   } finally {
     await browser.close()
   }
