@@ -102,8 +102,18 @@ export async function run(cfg: Config): Promise<Report> {
           report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)
           continue
         }
+        // A dev server can reload the page while it is measured ("Execution context was destroyed"):
+        // open it again and measure once more.
+        const measure = async (roles: ComponentRoles) => {
+          try {
+            return await page.evaluate(collect, roles)
+          } catch {
+            await open(page, withQuery(t.url, v.query))
+            return await page.evaluate(collect, roles)
+          }
+        }
         for (const roles of cfg.components) {
-          for (const m of await page.evaluate(collect, roles)) {
+          for (const m of await measure(roles)) {
             report.boxes++
             for (const f of check(m.model)) {
               report.checks++
