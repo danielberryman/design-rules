@@ -9,7 +9,7 @@ FAIL kit-listcard--default ListCard #1 balanced: top 16.7, bottom 20, left 14, r
 design-rules: 363 pages, 18 boxes, 48 checks, 1 fail
 ```
 
-Failures that differ only by variant share one line. A clean run prints one summary line. The exit code is 1 when a rule fails or a page does not open.
+Failures that differ only by variant share one line. A clean run prints one summary line. The exit code is 1 when a rule fails or a page does not open. A warning-level rule prints a `WARN` line and does not change the exit code.
 
 ## Rules
 
@@ -21,6 +21,33 @@ Failures that differ only by variant share one line. A clean run prints one summ
 | `concentric` | A part near a corner has corner = max(4, Box corner − inset), never more than the Box corner. |
 | `left-edges` | The heading lines up with the row text, and no two text edges miss by 1–3px. |
 | `rows-same` | Rows with the same line count have the same height and the same text start. |
+
+### Page rules (`page` in the config)
+
+| Id | Rule |
+|---|---|
+| `page-edge` | Nothing is drawn past the right edge of the page. |
+| `label-cut` | No button's words are cut off. |
+| `button-group` | A group of buttons is one row of one-line buttons, or one full-width column with the main button on top. |
+
+### Screen rules (`screen` in the config)
+
+From hub's research report "Page layout rules and patterns", starter set ranks 1-13. Each rule compares sizes the screen draws with each other, never with a fixed pixel size; the only numbers are the report's ratios (1.33, 1.08, 80 characters).
+
+| Id | Level | Rule |
+|---|---|---|
+| `focus-hidden` | fail | No fixed or sticky part fully hides the focused control (WCAG 2.4.11). Focus moves to each control in tab order, forward then back. |
+| `landmarks` | fail | One `main`; banner, main, complementary and contentinfo are not inside each other; a repeated landmark has a unique name. Reads real ARIA roles only. |
+| `gap-chain` | fail | The gap between sibling sections is at least 1.33× the largest gap between the blocks inside them. |
+| `section-heading` | fail | A section heading is closer to its own content than to the section above. |
+| `screen-title` | fail | One `h1`, at the top and the leading edge of main. |
+| `line-length` | fail | Prose blocks of 3+ lines keep 80 characters a line or fewer, from the block's own font (canvas `measureText`, not `1ch`); prose is not justified. |
+| `heading-steps` | fail | Heading size never grows at a deeper level; each step is 1.08× or bolder. |
+| `left-edges-screen` | fail | Blocks in one column (of main or of a section) start their first text or control on one left edge. Lists, navs and centred blocks are skipped. |
+| `one-primary` | fail | At most one primary button in main, outside dialogs. |
+| `heading-skip` | warn | No heading level is skipped (h2 then h4). |
+
+The `screen` roles are CSS selectors; each one left out takes the generic default: `main` (`main, [role=main]`), `section` (`section, [role=region]`), `heading` (h1-h6, `[role=heading]`), `prose` (`p`), `primary` (`.primary, [data-primary], [data-variant=primary]`), `dialog` (`dialog, [role=dialog], [role=alertdialog]`). `main` picks the area the layout rules measure; it never stands in for a missing main landmark. `screen: {}` runs every screen rule with the defaults.
 
 Space to text is measured from the top of the capitals to the baseline, the same edges that CSS `text-box: trim-both cap alphabetic` uses. So a font's own line spacing does not count as space, and the numbers compare the same in any font. A row that CSS `text-box-trim` trims is shorter on purpose, so `rows-same` does not compare its height.
 
@@ -54,7 +81,9 @@ design-rules design-rules.config.ts
 design-rules design-rules.config.ts --only listcard   # only pages whose id or URL holds this text
 ```
 
-Optional config fields: `concurrency` (pages open at once, default 4) and `width` (page width, default 1024).
+Optional config fields: `concurrency` (pages open at once, default 4), `width` (page width, default 1024), `widths` (several widths in turn), `page` and `screen` (the rule sets above), and `login`.
+
+`login: { url, password }` POSTs `{ password }` as JSON to the URL in the browser context before any page loads, so the session cookie goes with each page. Take the password from the environment (`process.env.HUB_PASSWORD`); the run never prints it.
 
 ## Use from code
 

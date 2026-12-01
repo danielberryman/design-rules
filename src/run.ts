@@ -4,6 +4,7 @@ import { chromium, type Page } from 'playwright'
 import { collect, type ComponentRoles } from './collect.ts'
 import { check, type Finding } from './relations.ts'
 import { checkPage, collectPage, type PageRoles } from './page.ts'
+import { checkScreen, collectScreen, type ScreenRoles } from './screen.ts'
 
 export interface Variant {
   /** A short name for the report line, such as "dark sharp". */
@@ -21,6 +22,12 @@ export interface Config {
   components: ComponentRoles[]
   /** Buttons for the page rules (page-edge, label-cut, button-group); the page rules run only with it. */
   page?: PageRoles
+  /** Screen parts for the screen rules (focus-hidden, landmarks, gap-chain, ...); {} takes the generic defaults. The
+   *  screen rules run only with it. */
+  screen?: ScreenRoles
+  /** Log in before pages load: POST { password } to url in the browser context, so its cookie goes with each page.
+   *  Take the password from the environment; the run never prints it. */
+  login?: { url: string; password: string }
   /** Pages open at once. */
   concurrency?: number
   /** CSS width of the page. */
@@ -125,16 +132,31 @@ export interface Report {
   boxes: number
   checks: number
   failures: Failure[]
+  /** Broken warning-level rules: printed as WARN, never a failure. */
+  warnings: Failure[]
 }
 
 export async function run(cfg: Config): Promise<Report> {
   const list = await targets(cfg)
   const variants: Variant[] = cfg.variants?.length ? cfg.variants : [{ name: 'default' }]
-  const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [] }
+  const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [], warnings: [] }
   const browser = await chromium.launch()
   try {
     const widths = cfg.widths?.length ? cfg.widths : [cfg.width ?? 1024]
     const context = await browser.newContext({ viewport: { width: widths[0], height: 800 } })
+    if (cfg.login) {
+      let status = 0
+      try {
+        status = (await context.request.post(cfg.login.url, { data: { password: cfg.login.password } })).status()
+      } catch (e) {
+        report.errors.push(`login ${cfg.login.url}: ${String(e).split('\n')[0].replaceAll(cfg.login.password, '***')}`)
+        return report
+      }
+      if (status < 200 || status >= 300) {
+        report.errors.push(`login ${cfg.login.url}: status ${status}`)
+        return report
+      }
+    }
     let next = 0
     const worker = async () => {
       const page = await context.newPage()
@@ -180,7 +202,7 @@ export async function run(cfg: Config): Promise<Report> {
               const add = (where: string, fs: readonly Finding[]) => {
                 for (const f of fs) {
                   report.checks++
-                  if (!f.ok) report.failures.push({ page: t.label, variant: name, where, finding: f })
+                  if (!f.ok) (f.level === 'warn' ? report.warnings : report.failures).push({ page: t.label, variant: name, where, finding: f })
                 }
               }
               for (const roles of cfg.components) {
@@ -191,6 +213,8 @@ export async function run(cfg: Config): Promise<Report> {
               }
               const pageRoles = cfg.page
               if (pageRoles) add('page', checkPage(await measure(() => page.evaluate(collectPage, pageRoles))))
+              const screenRoles = cfg.screen
+              if (screenRoles) add('screen', checkScreen(await measure(() => page.evaluate(collectScreen, screenRoles))))
             }
           } catch (e) {
             report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)
@@ -208,13 +232,13 @@ export async function run(cfg: Config): Promise<Report> {
 }
 
 /** Failures that differ only by variant share one line, which lists the variants. */
-function grouped(fs: readonly Failure[]): string[] {
+function grouped(fs: readonly Failure[], tag = 'FAIL'): string[] {
   const by = new Map<string, string[]>()
   for (const f of fs) {
     const key = `${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`
     by.set(key, [...(by.get(key) ?? []), f.variant])
   }
-  return [...by].map(([key, vs]) => `FAIL ${key} [${vs.join(', ')}]`)
+  return [...by].map(([key, vs]) => `${tag} ${key} [${vs.join(', ')}]`)
 }
 
 /** One line per failure (variants merged), then one summary line. */
@@ -222,7 +246,8 @@ export function format(r: Report): string {
   const lines = [
     ...r.errors.map((e) => `ERROR ${e}`),
     ...grouped(r.failures),
+    ...grouped(r.warnings ?? [], 'WARN'),
   ]
-  lines.push(`design-rules: ${r.pages} pages, ${r.boxes} boxes, ${r.checks} checks, ${r.failures.length} fail${r.errors.length ? `, ${r.errors.length} did not open` : ''}`)
+  lines.push(`design-rules: ${r.pages} pages, ${r.boxes} boxes, ${r.checks} checks, ${r.failures.length} fail${r.warnings?.length ? `, ${r.warnings.length} warn` : ''}${r.errors.length ? `, ${r.errors.length} did not open` : ''}`)
   return lines.join('\n')
 }
