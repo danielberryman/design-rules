@@ -20,9 +20,19 @@ export function collect(roles: ComponentRoles): Measured[] {
   type R = { top: number; left: number; bottom: number; right: number }
   const rect = (d: DOMRect): R => ({ top: d.top, left: d.left, bottom: d.bottom, right: d.right })
   const px = (v: string) => parseFloat(v) || 0
+  /** Clipped to nothing, as a screen-reader-only part is: clip-path inset(50%), clip rect(0 0 0 0), or 1px with overflow hidden. */
+  const clippedAway = (s: CSSStyleDeclaration, el: Element) => {
+    if (/inset\(\s*50%/.test(s.clipPath) || /rect\(\s*0(px)?[ ,]+0(px)?[ ,]+0(px)?[ ,]+0(px)?\s*\)/.test(s.clip)) return true
+    const r = el.getBoundingClientRect()
+    return s.overflow !== 'visible' && (r.width <= 1 || r.height <= 1)
+  }
   const shown = (el: Element) => {
-    const s = getComputedStyle(el)
-    return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const s = getComputedStyle(e)
+      if (e === el && (s.visibility === 'hidden' || Number(s.opacity) <= 0)) return false
+      if (s.display === 'none' || clippedAway(s, e)) return false
+    }
+    return true
   }
 
   // A text box runs from the top of a capital to the baseline, as `text-box: trim-both cap alphabetic` draws it:
