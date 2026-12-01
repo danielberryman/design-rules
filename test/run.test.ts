@@ -31,3 +31,53 @@ describe('run', () => {
     expect(r.pages).toBe(2)
   })
 })
+
+// Screen rules through run: a warning prints WARN and is not a failure; a login hook opens pages behind a password.
+import { createServer } from 'node:http'
+import { format } from '../src/run.ts'
+
+describe('run: screen rules', () => {
+  it('keeps a warning apart from failures and prints it as WARN', async () => {
+    const r = await run({
+      pages: { urls: [page('<main><h1>Move</h1><h2>A</h2><h4>B</h4></main>')] },
+      components: [],
+      screen: {},
+    })
+    expect(r.failures.map((f) => f.finding.id)).not.toContain('heading-skip')
+    expect(r.warnings.map((f) => f.finding.id)).toContain('heading-skip')
+    const out = format(r)
+    expect(out).toMatch(/^WARN .*heading-skip: h2 then h4/m)
+    expect(out).toContain('1 warn')
+  })
+
+  it('logs in with the login hook before pages load, and never prints the password', async () => {
+    const secret = 'pw-test-7'
+    const server = createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/api/auth/login') {
+        let body = ''
+        req.on('data', (c) => (body += c))
+        req.on('end', () => {
+          const ok = JSON.parse(body || '{}').password === secret
+          res.writeHead(ok ? 200 : 401, ok ? { 'set-cookie': 'sid=1; Path=/; HttpOnly' } : {})
+          res.end()
+        })
+        return
+      }
+      const inside = (req.headers.cookie ?? '').includes('sid=1')
+      res.writeHead(200, { 'content-type': 'text/html' })
+      res.end(inside ? '<main><h1>Move</h1></main>' : '<main><h1>Sign in</h1><h1>Password</h1></main>')
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+    try {
+      const r = await run({ pages: { urls: [`${base}/station`] }, components: [], screen: {}, login: { url: `${base}/api/auth/login`, password: secret } })
+      expect(r.errors).toEqual([])
+      expect(r.failures.filter((f) => f.finding.id === 'screen-title')).toEqual([])
+      const bad = await run({ pages: { urls: [`${base}/station`] }, components: [], screen: {}, login: { url: `${base}/api/auth/login`, password: 'wrong' } })
+      expect(bad.errors.join('\n')).toContain('login')
+      expect(format(bad)).not.toContain('wrong')
+    } finally {
+      server.close()
+    }
+  })
+})

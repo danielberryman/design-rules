@@ -2,3 +2,4 @@ export { RULES, check, TOL, MIN_RADIUS, type Model, type Rect, type Row, type Ro
 export { collect, type ComponentRoles, type Measured } from './collect.ts'
 export { run, targets, format, type Config, type Variant, type Report, type Failure } from './run.ts'
 export { PAGE_RULES, checkPage, collectPage, type PageRoles, type PageModel, type PageButton } from './page.ts'
+export { SCREEN_RULES, SCREEN_DEFAULTS, checkScreen, collectScreen, type ScreenRoles, type ScreenModel } from './screen.ts'

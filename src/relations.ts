@@ -193,6 +193,8 @@ export interface Finding {
   /** The rule's number or name in its research report. */
   n: number | string
   says: string
+  /** 'warn': a broken rule prints WARN and does not fail the run. Left out: a broken rule fails. */
+  level?: 'warn'
   ok: boolean
   got: string
 }
