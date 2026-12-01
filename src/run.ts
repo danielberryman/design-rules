@@ -168,27 +168,33 @@ export async function run(cfg: Config): Promise<Report> {
               return await read()
             }
           }
-          // Each width resizes the loaded page; the next variant starts again at the first width.
-          for (const w of widths) {
-            const name = widths.length > 1 ? `${v.name} @${w}` : v.name
-            if (page.viewportSize()?.width !== w) {
-              await page.setViewportSize({ width: w, height: 800 })
-              await settle(page)
-            }
-            const add = (where: string, fs: readonly Finding[]) => {
-              for (const f of fs) {
-                report.checks++
-                if (!f.ok) report.failures.push({ page: t.label, variant: name, where, finding: f })
+          // Each width resizes the loaded page; the next variant starts again at the first width. A page that cannot be
+          // measured (it did not draw again after a reload) is reported as not opened, and the run goes on.
+          try {
+            for (const w of widths) {
+              const name = widths.length > 1 ? `${v.name} @${w}` : v.name
+              if (page.viewportSize()?.width !== w) {
+                await page.setViewportSize({ width: w, height: 800 })
+                await settle(page)
               }
-            }
-            for (const roles of cfg.components) {
-              for (const m of await measure(() => page.evaluate(collect, roles))) {
-                report.boxes++
-                add(m.where, check(m.model))
+              const add = (where: string, fs: readonly Finding[]) => {
+                for (const f of fs) {
+                  report.checks++
+                  if (!f.ok) report.failures.push({ page: t.label, variant: name, where, finding: f })
+                }
               }
+              for (const roles of cfg.components) {
+                for (const m of await measure(() => page.evaluate(collect, roles))) {
+                  report.boxes++
+                  add(m.where, check(m.model))
+                }
+              }
+              const pageRoles = cfg.page
+              if (pageRoles) add('page', checkPage(await measure(() => page.evaluate(collectPage, pageRoles))))
             }
-            const pageRoles = cfg.page
-            if (pageRoles) add('page', checkPage(await measure(() => page.evaluate(collectPage, pageRoles))))
+          } catch (e) {
+            report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)
+            loaded = false
           }
         }
       }

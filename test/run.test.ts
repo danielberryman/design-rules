@@ -21,4 +21,13 @@ describe('run', () => {
     })
     expect(r.errors).toHaveLength(0)
   })
+  it('reports a page that cannot be measured, and goes on with the next page', async () => {
+    const r = await run({
+      pages: { urls: [page('<p>Plan the move</p>'), page('<p>Pack the books</p>')] },
+      components: [{ name: 'Bad', box: '[[bad' }],
+      concurrency: 1,
+    })
+    expect(r.errors).toHaveLength(2)
+    expect(r.pages).toBe(2)
+  })
 })
