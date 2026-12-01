@@ -234,6 +234,13 @@ describe('left-edges-screen: content in one column shares one left edge', () => 
     expect(f?.ok).toBe(false)
     expect(f?.got).toContain('p.off')
   })
+  it('measures a boxed block (border or fill) by its box edge, not by the text inside its padding', async () => {
+    const f = await rule(
+      `<main><h1>Move</h1><div class="card" style="border:1px solid #ccc;padding:16px">Pack the books.</div><div style="background:#eee;padding:12px">Tape.</div></main>`,
+      'left-edges-screen',
+    )
+    expect(f?.ok).toBe(true)
+  })
   it('passes two columns side by side, each on its own edge', async () => {
     const f = await rule(
       `<main><h1>Move</h1><div style="display:grid;grid-template-columns:1fr 1fr;gap:24px"><section>${sec(8)}</section><section>${sec(8)}</section></div></main>`,

@@ -108,13 +108,26 @@ export function collectScreen(given: ScreenRoles): ScreenModel {
     return lines.length
   }
   const CONTROL = 'input, select, textarea, button, img, svg, [role=button], [role=img]'
-  /** The left of the first text or control in el, in document order. */
+  /** A part drawn as a box (an edge, a fill or a shadow): its own edge is the line it keeps, not the text inside. */
+  const boxed = (e: Element) => {
+    const s = getComputedStyle(e)
+    const clear = (c: string) => c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c)
+    const edge = (w: string, st: string, c: string) => parseFloat(w) > 0 && st !== 'none' && st !== 'hidden' && !clear(c)
+    return (
+      edge(s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor) ||
+      edge(s.borderTopWidth, s.borderTopStyle, s.borderTopColor) ||
+      !clear(s.backgroundColor) ||
+      s.backgroundImage !== 'none' ||
+      s.boxShadow !== 'none'
+    )
+  }
+  /** The left of the first text, control or boxed part in el, in document order. */
   const firstLeft = (el: Element): number | null => {
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
     for (let n: Node | null = el; n; n = walk.nextNode()) {
       if (n.nodeType === Node.ELEMENT_NODE) {
         const e = n as Element
-        if (e.matches(CONTROL) && shown(e)) return e.getBoundingClientRect().left
+        if ((e.matches(CONTROL) || boxed(e)) && shown(e)) return e.getBoundingClientRect().left
         continue
       }
       if (!n.textContent?.trim() || !n.parentElement || !shown(n.parentElement)) continue
