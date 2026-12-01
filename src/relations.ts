@@ -38,7 +38,7 @@ export interface Model {
   /** The heading's text box, or null when the story draws no heading. */
   heading: Rect | null
   rows: Row[]
-  /** Every text box in the box, one per line. */
+  /** Content edges: lines of loose text, and the outer edge of each filled part (a button, a chip) that holds text. */
   texts: Rect[]
   /** Every part inside the box with a corner and a fill or an edge. */
   rounded: Rounded[]
@@ -128,13 +128,15 @@ export const RULES: readonly Rule[] = [
   {
     id: 'concentric',
     n: 7,
-    says: 'A part near a corner of the box has corner = max(4, box corner − inset), never more than the box corner.',
+    says: 'A part near a corner of the box has corner = max(4, box corner − inset), never more than the box corner. Pills and circles are skipped.',
     test: (m) => {
       const R = m.box.radius
       const o = m.box.outer
       const bad: string[] = []
       let near = 0
       for (const p of m.rounded) {
+        // A pill or a circle has no corner to nest.
+        if (p.radius >= Math.min(p.rect.bottom - p.rect.top, p.rect.right - p.rect.left) / 2 - TOL) continue
         const dx = Math.min(p.rect.left - o.left, o.right - p.rect.right)
         const dy = Math.min(p.rect.top - o.top, o.bottom - p.rect.bottom)
         const d = Math.max(dx, dy)

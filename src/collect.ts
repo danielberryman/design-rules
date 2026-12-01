@@ -85,7 +85,31 @@ export function collect(roles: ComponentRoles): Measured[] {
     return !clear || edge || s.backgroundImage !== 'none'
   }
 
-  const boxes = [...document.querySelectorAll<HTMLElement>(roles.box)].filter(shown)
+  /** The nearest part between el and box that draws its own surface (a button, a chip), or null. */
+  function surfacedPart(el: Element, box: Element): Element | null {
+    let found: Element | null = null
+    for (let e: Element | null = el; e && e !== box; e = e.parentElement) if (visibleFill(getComputedStyle(e))) found = e
+    return found
+  }
+  /** The Box's content edges: lines of loose text, and the outer edge of each surfaced part that holds text. */
+  function contentRects(box: Element): R[] {
+    const loose: R[] = []
+    const parts = new Set<Element>()
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent?.trim() || !n.parentElement || !shown(n.parentElement)) continue
+      const part = surfacedPart(n.parentElement, box)
+      if (part) parts.add(part)
+    }
+    for (const r of textRects(box)) loose.push(r)
+    const partRects = [...parts].map((p) => rect(p.getBoundingClientRect()))
+    // A text line inside a part is covered by that part's rect.
+    const inside = (r: R, p: R) => r.top >= p.top - 1 && r.bottom <= p.bottom + 1 && r.left >= p.left - 1 && r.right <= p.right + 1
+    return [...loose.filter((r) => !partRects.some((p) => inside(r, p))), ...partRects]
+  }
+
+  // A Box is a drawn surface: one with no fill, border or image has no edges to balance.
+  const boxes = [...document.querySelectorAll<HTMLElement>(roles.box)].filter((b) => shown(b) && visibleFill(getComputedStyle(b)))
   return boxes.map((box, i) => {
     const s = getComputedStyle(box)
     const outer = rect(box.getBoundingClientRect())
@@ -116,7 +140,7 @@ export function collect(roles: ComponentRoles): Measured[] {
       box: { outer, inner, radius: px(s.borderTopLeftRadius), padLeft: px(s.paddingLeft), padRight: px(s.paddingRight) },
       heading,
       rows,
-      texts: textRects(box),
+      texts: contentRects(box),
       rounded,
     }
     return { where: `${roles.name} #${i + 1}`, model }

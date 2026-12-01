@@ -55,6 +55,8 @@ describe('relation rules', () => {
     const near = (radius: number) => box({ rounded: [{ name: 'fill', rect: rect(4, 4, 40, 296), radius }] })
     expect(result(near(8), 'concentric')?.ok).toBe(true)
     expect(result(near(12), 'concentric')?.ok).toBe(false)
+    // A fully round part (a pill or a circle: corner ≥ half its short side) has no corner to nest, so it is skipped.
+    expect(result(box({ rounded: [{ name: 'pill', rect: rect(4, 200, 40, 296), radius: 999 }] }), 'concentric')).toBeUndefined()
     // A part far from every corner is not this rule's business.
     expect(result(box({ rounded: [{ name: 'chip', rect: rect(40, 40, 60, 80), radius: 99 }] }), 'concentric')).toBeUndefined()
   })
