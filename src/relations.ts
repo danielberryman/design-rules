@@ -190,7 +190,8 @@ export const RULES: readonly Rule[] = [
 
 export interface Finding {
   id: string
-  n: number
+  /** The rule's number or name in its research report. */
+  n: number | string
   says: string
   ok: boolean
   got: string

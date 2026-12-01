@@ -3,6 +3,7 @@
 import { chromium, type Page } from 'playwright'
 import { collect, type ComponentRoles } from './collect.ts'
 import { check, type Finding } from './relations.ts'
+import { checkPage, collectPage, type PageRoles } from './page.ts'
 
 export interface Variant {
   /** A short name for the report line, such as "dark sharp". */
@@ -18,10 +19,14 @@ export interface Config {
   pages: { urls?: string[]; storybook?: { url: string; titlePrefix?: string } }
   variants?: Variant[]
   components: ComponentRoles[]
+  /** Buttons for the page rules (page-edge, label-cut, button-group); the page rules run only with it. */
+  page?: PageRoles
   /** Pages open at once. */
   concurrency?: number
   /** CSS width of the page. */
   width?: number
+  /** CSS widths to check each page at, in turn; the page is resized, not loaded again. Overrides width. */
+  widths?: number[]
   /** Keep only pages whose id or URL holds this text. */
   only?: string
 }
@@ -117,7 +122,8 @@ export async function run(cfg: Config): Promise<Report> {
   const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [] }
   const browser = await chromium.launch()
   try {
-    const context = await browser.newContext({ viewport: { width: cfg.width ?? 1024, height: 800 } })
+    const widths = cfg.widths?.length ? cfg.widths : [cfg.width ?? 1024]
+    const context = await browser.newContext({ viewport: { width: widths[0], height: 800 } })
     let next = 0
     const worker = async () => {
       const page = await context.newPage()
@@ -143,22 +149,35 @@ export async function run(cfg: Config): Promise<Report> {
           }
           // A dev server can reload the page while it is measured ("Execution context was destroyed"):
           // open it again and measure once more.
-          const measure = async (roles: ComponentRoles) => {
+          const measure = async <T,>(read: () => Promise<T>): Promise<T> => {
             try {
-              return await page.evaluate(collect, roles)
+              return await read()
             } catch {
               await open(page, url)
-              return await page.evaluate(collect, roles)
+              return await read()
             }
           }
-          for (const roles of cfg.components) {
-            for (const m of await measure(roles)) {
-              report.boxes++
-              for (const f of check(m.model)) {
+          // Each width resizes the loaded page; the next variant starts again at the first width.
+          for (const w of widths) {
+            const name = widths.length > 1 ? `${v.name} @${w}` : v.name
+            if (page.viewportSize()?.width !== w) {
+              await page.setViewportSize({ width: w, height: 800 })
+              await settle(page)
+            }
+            const add = (where: string, fs: readonly Finding[]) => {
+              for (const f of fs) {
                 report.checks++
-                if (!f.ok) report.failures.push({ page: t.label, variant: v.name, where: m.where, finding: f })
+                if (!f.ok) report.failures.push({ page: t.label, variant: name, where, finding: f })
               }
             }
+            for (const roles of cfg.components) {
+              for (const m of await measure(() => page.evaluate(collect, roles))) {
+                report.boxes++
+                add(m.where, check(m.model))
+              }
+            }
+            const pageRoles = cfg.page
+            if (pageRoles) add('page', checkPage(await measure(() => page.evaluate(collectPage, pageRoles))))
           }
         }
       }
