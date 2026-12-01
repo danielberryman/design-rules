@@ -1,0 +1,142 @@
+// run: opens each page in each variant, measures each component the config names, and checks the relations.
+// It prints only what fails, one line each, so a session that reads the output spends few tokens.
+import { chromium, type Page } from 'playwright'
+import { collect, type ComponentRoles } from './collect.ts'
+import { check, type Finding } from './relations.ts'
+
+export interface Variant {
+  /** A short name for the report line, such as "dark sharp". */
+  name: string
+  /** Added to each page URL. */
+  query?: string
+}
+
+export interface Config {
+  /** Pages to check: plain URLs, or a Storybook to list. */
+  pages: { urls?: string[]; storybook?: { url: string; titlePrefix?: string } }
+  variants?: Variant[]
+  components: ComponentRoles[]
+  /** Pages open at once. */
+  concurrency?: number
+  /** CSS width of the page. */
+  width?: number
+  /** Keep only pages whose id or URL holds this text. */
+  only?: string
+}
+
+export interface Failure {
+  page: string
+  variant: string
+  where: string
+  finding: Finding
+}
+
+interface Target {
+  label: string
+  url: string
+}
+
+/** The pages to open: the plain URLs, then every story under the title prefix. */
+export async function targets(cfg: Config): Promise<Target[]> {
+  const out: Target[] = (cfg.pages.urls ?? []).map((u) => ({ label: u, url: u }))
+  const sb = cfg.pages.storybook
+  if (sb) {
+    const base = sb.url.replace(/\/$/, '')
+    const index = (await (await fetch(`${base}/index.json`)).json()) as { entries: Record<string, { type: string; id: string; title: string }> }
+    for (const e of Object.values(index.entries)) {
+      if (e.type !== 'story' || (sb.titlePrefix && !e.title.startsWith(sb.titlePrefix))) continue
+      out.push({ label: e.id, url: `${base}/iframe.html?id=${encodeURIComponent(e.id)}&viewMode=story` })
+    }
+  }
+  return cfg.only ? out.filter((t) => t.label.includes(cfg.only!) || t.url.includes(cfg.only!)) : out
+}
+
+const withQuery = (url: string, q?: string) => (q ? `${url}${url.includes('?') ? '&' : '?'}${q}` : url)
+
+async function settle(page: Page) {
+  await page.waitForLoadState('networkidle').catch(() => undefined)
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  // Two frames: layout and late styles land.
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+}
+
+/** Open a page and let it settle; one retry, since a dev server can abort a load while it rebuilds. */
+async function open(page: Page, url: string) {
+  for (let i = 0; ; i++) {
+    try {
+      await page.goto(url)
+      await settle(page)
+      return
+    } catch (e) {
+      if (i >= 1) throw e
+      await page.waitForTimeout(1000)
+    }
+  }
+}
+
+export interface Report {
+  /** Pages that did not open, one line each. */
+  errors: string[]
+  pages: number
+  boxes: number
+  checks: number
+  failures: Failure[]
+}
+
+export async function run(cfg: Config): Promise<Report> {
+  const list = await targets(cfg)
+  const variants = cfg.variants?.length ? cfg.variants : [{ name: 'default' }]
+  const jobs = list.flatMap((t) => variants.map((v) => ({ t, v })))
+  const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [] }
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ viewport: { width: cfg.width ?? 1024, height: 800 } })
+    let next = 0
+    const worker = async () => {
+      const page = await context.newPage()
+      while (next < jobs.length) {
+        const { t, v } = jobs[next++]
+        try {
+          await open(page, withQuery(t.url, v.query))
+        } catch (e) {
+          report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)
+          continue
+        }
+        for (const roles of cfg.components) {
+          for (const m of await page.evaluate(collect, roles)) {
+            report.boxes++
+            for (const f of check(m.model)) {
+              report.checks++
+              if (!f.ok) report.failures.push({ page: t.label, variant: v.name, where: m.where, finding: f })
+            }
+          }
+        }
+      }
+      await page.close()
+    }
+    await Promise.all(Array.from({ length: Math.min(cfg.concurrency ?? 4, jobs.length) }, worker))
+  } finally {
+    await browser.close()
+  }
+  return report
+}
+
+/** Failures that differ only by variant share one line, which lists the variants. */
+function grouped(fs: readonly Failure[]): string[] {
+  const by = new Map<string, string[]>()
+  for (const f of fs) {
+    const key = `${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`
+    by.set(key, [...(by.get(key) ?? []), f.variant])
+  }
+  return [...by].map(([key, vs]) => `FAIL ${key} [${vs.join(', ')}]`)
+}
+
+/** One line per failure (variants merged), then one summary line. */
+export function format(r: Report): string {
+  const lines = [
+    ...r.errors.map((e) => `ERROR ${e}`),
+    ...grouped(r.failures),
+  ]
+  lines.push(`design-rules: ${r.pages} pages, ${r.boxes} boxes, ${r.checks} checks, ${r.failures.length} fail${r.errors.length ? `, ${r.errors.length} did not open` : ''}`)
+  return lines.join('\n')
+}

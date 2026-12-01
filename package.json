@@ -1,0 +1,17 @@
+{
+  "name": "design-rules",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Check a drawn web page against relation rules between sizes: equal sides, inner gap smaller than outer gap, nested corners, shared edges.",
+  "type": "module",
+  "bin": { "design-rules": "src/cli.ts" },
+  "exports": { ".": "./src/index.ts" },
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": { "playwright": "1.63.0" },
+  "devDependencies": { "typescript": "^5.9.0", "vitest": "^4.1.10", "@types/node": "^22.0.0" }
+}
