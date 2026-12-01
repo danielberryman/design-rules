@@ -84,6 +84,7 @@ async function switchGlobals(page: Page, globals: Record<string, string>) {
     globals,
   )
   await settle(page)
+  await drew(page)
 }
 
 async function settle(page: Page) {
@@ -93,12 +94,22 @@ async function settle(page: Page) {
   await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
 }
 
+/** A story that did not draw shows Storybook's error display: that page did not open, so it can never pass. */
+async function drew(page: Page) {
+  const shown = await page.evaluate(() => {
+    const d = document.querySelector('.sb-errordisplay')
+    return d && d.checkVisibility() ? (d.querySelector('h1')?.textContent ?? d.textContent ?? '').trim() || 'error' : null
+  })
+  if (shown !== null) throw new Error(`the story did not draw: ${shown}`)
+}
+
 /** Open a page and let it settle; one retry, since a dev server can abort a load while it rebuilds. */
 async function open(page: Page, url: string) {
   for (let i = 0; ; i++) {
     try {
       await page.goto(url)
       await settle(page)
+      await drew(page)
       return
     } catch (e) {
       if (i >= 1) throw e
