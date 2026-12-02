@@ -21,6 +21,8 @@ export default {
   rules: { components: 'off', page: 'off', screen: 'off', axe: 'off', words: 'off' },
   match: {
     drawing: resolve(import.meta.dirname, '../test/fixtures/Main.tagged.dc.html'),
+    // Main.dc.html is drawn for desktop only (no media rules): checked at 1440, skipped at 1000 and 390.
+    widths: [1440],
     // Part name (a kit part, from hub's KIT-MAP.md) to the built page's selector. The drawing's side is its data-part.
     parts: {
       'StationFrame.bar': { page: '.stationkit-frame-bar' },
