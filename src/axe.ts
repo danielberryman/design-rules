@@ -61,6 +61,7 @@ export async function runAxe(page: Page, rules: readonly string[] = Object.keys(
 export const axeRules: Family<{ rules?: string[] }> = {
   key: 'axe',
   ids: AXE_RULES,
+  defaults: {},
   firstWidthOnly: true,
   check: async (page, o) => [{ where: 'axe', findings: await runAxe(page, o.rules) }],
 }

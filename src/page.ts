@@ -13,6 +13,9 @@ export interface PageRoles {
   quiet?: string
 }
 
+/** Every button, when the config gives no page roles. No primary and no quiet buttons: a project names those. */
+export const PAGE_DEFAULTS: PageRoles = { buttons: 'button, [role=button], input[type=button], input[type=submit], input[type=reset]' }
+
 export interface PageButton {
   name: string
   rect: Rect
@@ -235,5 +238,6 @@ export function checkPage(m: PageModel): Finding[] {
 export const pageRules: Family<PageRoles> = {
   key: 'page',
   ids: PAGE_RULES.map((r) => r.id),
+  defaults: PAGE_DEFAULTS,
   check: async (page, roles) => [{ where: 'page', findings: checkPage(await page.evaluate(collectPage, roles)) }],
 }

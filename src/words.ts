@@ -172,5 +172,6 @@ export function checkWords(m: WordsModel, roles: WordsRoles): Finding[] {
 export const wordsRules: Family<WordsRoles> = {
   key: 'words',
   ids: WORDS_RULES.map((r) => r.id),
+  defaults: {},
   check: async (page, roles) => [{ where: 'words', findings: checkWords(await page.evaluate(collectWords, roles), roles) }],
 }

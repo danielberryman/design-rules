@@ -95,9 +95,43 @@ describe('run: axe rules', () => {
     expect(fails.map((f) => f.variant)).toEqual(['a @320', 'b @320'])
     expect(fails[0].finding.got).toContain('button.icon')
   })
-  it('does not run axe without the axe key', async () => {
-    const r = await run({ pages: { urls: [page('<main><button class="icon"></button></main>')] }, components: [] })
-    expect(r.failures).toEqual([])
+  it('does not run axe when the rules table turns the family off', async () => {
+    const r = await run({ pages: { urls: [page('<main><button class="icon"></button></main>')] }, rules: { axe: 'off' } })
+    expect(r.failures.filter((f) => f.finding.id.startsWith('axe/'))).toEqual([])
+  })
+})
+
+// Every family on by default (owner 2026-12-01): hub's real-screen config set no components, page or axe key, so those
+// rules never ran and nothing said so. Each family now has default roles; only the rules table turns rules off.
+describe('run: every family on by default', () => {
+  const all = page(
+    '<div class="card" style="border:1px solid #888;padding:4px 4px 4px 40px;width:200px"><p style="margin:0">Pack</p></div>' +
+      '<button class="icon"></button><div style="width:3000px;height:4px;background:#ccc"></div>',
+  )
+  const ids = (fs: { finding: { id: string } }[]) => new Set(fs.map((f) => f.finding.id))
+
+  it('runs the component, page, screen and axe rules with no family key in the config', async () => {
+    const r = await run({ pages: { urls: [all] } })
+    expect(r.errors).toEqual([])
+    const got = ids(r.failures)
+    for (const id of ['balanced', 'page-edge', 'landmarks', 'axe/button-name']) expect(got).toContain(id)
+  })
+  it('measures the default boxes when components is an empty list', async () => {
+    const r = await run({ pages: { urls: [all] }, components: [] })
+    expect(ids(r.failures)).toContain('balanced')
+  })
+  it('turns a whole family off with its config key in the rules table, and does not measure it', async () => {
+    const on = await run({ pages: { urls: [all] } })
+    const r = await run({ pages: { urls: [all] }, rules: { axe: 'off' } })
+    expect([...ids(r.failures), ...ids(r.warnings)].filter((id) => id.startsWith('axe/'))).toEqual([])
+    expect(r.checks).toBeLessThan(on.checks)
+  })
+  it('sets the level of each rule in a family with its key; a rule\'s own id wins', async () => {
+    const r = await run({ pages: { urls: [all] }, rules: { page: 'warn', axe: 'off', 'axe/button-name': 'fail' } })
+    expect(ids(r.warnings)).toContain('page-edge')
+    expect(ids(r.failures)).not.toContain('page-edge')
+    expect(ids(r.failures)).toContain('axe/button-name')
+    expect([...ids(r.failures)].filter((id) => id.startsWith('axe/'))).toEqual(['axe/button-name'])
   })
 })
 
@@ -111,6 +145,9 @@ describe('the interface', () => {
   })
   it('runs one family per config key, each named by its key', () => {
     expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe', 'words'])
+  })
+  it('gives each family default roles, so no family needs its key to run', () => {
+    for (const f of FAMILIES) expect(f.defaults, f.key).toBeDefined()
   })
 })
 
@@ -153,19 +190,26 @@ describe('run: the rules table', () => {
     const r = await run({ pages: { urls: [] }, components: [], rules: { 'axe/color-contrast': 'warn', concentric: 'off', 'page-edge': 'warn' } })
     expect(r.errors).toEqual([])
   })
+  it('takes a family key as a rule set entry', async () => {
+    const r = await run({ pages: { urls: [] }, rules: { components: 'off', page: 'warn', screen: 'fail', axe: 'off' } })
+    expect(r.errors).toEqual([])
+  })
 })
 
-// Words rules through run: the words key turns them on and carries the avoid list; the rules table knows their ids.
+// Words rules through run: they run by default; the words key carries the avoid list; the rules table knows their ids.
 describe('run: words rules', () => {
   const raw = page('<main><h1>Move</h1><p class="due">share-piece:4cf1848f-45d0-4729-aaff-d44254d53eae is due</p><p>Open the Inbox</p></main>')
   it('runs the words rules with the words key and reports the raw id and the avoided word', async () => {
-    const r = await run({ pages: { urls: [raw] }, components: [], words: { avoid: [{ word: 'inbox', use: 'Waits on me' }] } })
+    const others = { components: 'off', page: 'off', screen: 'off', axe: 'off' } as const
+    const r = await run({ pages: { urls: [raw] }, words: { avoid: [{ word: 'inbox', use: 'Waits on me' }] }, rules: others })
     expect(r.failures.map((f) => f.finding.id).sort()).toEqual(['avoid-word', 'raw-id'])
     expect(r.failures.every((f) => f.where === 'words')).toBe(true)
   })
-  it('does not run the words rules without the words key', async () => {
-    const r = await run({ pages: { urls: [raw] }, components: [] })
-    expect(r.checks).toBe(0)
+  it('runs the words rules with no words key, and not when the rules table turns them off', async () => {
+    const on = await run({ pages: { urls: [raw] } })
+    expect(on.failures.map((f) => f.finding.id)).toContain('raw-id')
+    const off = await run({ pages: { urls: [raw] }, rules: { words: 'off' } })
+    expect(off.failures.filter((f) => f.where === 'words')).toEqual([])
   })
   it('knows the words ids in the rules table', async () => {
     const r = await run({ pages: { urls: [] }, components: [], rules: { 'raw-slug': 'fail', 'empty-mark': 'off' } })

@@ -9,8 +9,8 @@ import { axeRules } from './axe.ts'
 import { wordsRules, type WordsRoles } from './words.ts'
 import type { Family } from './family.ts'
 
-/** The rule families, in report order. Each runs when its config key is set; adding one is a line here and a key in
- *  Config, never a change to run. */
+/** The rule families, in report order. Each runs with its config key's roles, or its own defaults, unless the rules
+ *  table turns all its rules off; adding one is a line here and a key in Config, never a change to run. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each family takes its own roles type
 export const FAMILIES: readonly Family<any>[] = [componentRules, pageRules, screenRules, axeRules, wordsRules]
 
@@ -30,20 +30,23 @@ export interface Config {
   /** Pages to check: plain URLs, or a Storybook to list. */
   pages: { urls?: string[]; storybook?: { url: string; titlePrefix?: string } }
   variants?: Variant[]
-  components: ComponentRoles[]
-  /** Buttons for the page rules (page-edge, label-cut, button-group); the page rules run only with it. */
+  /** Boxes for the component rules (balanced, concentric, inside-parent, ...). Left out or empty: every box a person
+   *  sees (see collect.ts). */
+  components?: ComponentRoles[]
+  /** Buttons for the page rules (page-edge, label-cut, button-group). Left out: every button. */
   page?: PageRoles
-  /** Screen parts for the screen rules (focus-hidden, landmarks, gap-chain, ...); {} takes the generic defaults. The
-   *  screen rules run only with it. */
+  /** Screen parts for the screen rules (focus-hidden, landmarks, gap-chain, ...). Left out or {}: the generic defaults. */
   screen?: ScreenRoles
-  /** The axe-core WCAG rules (label, button-name, color-contrast, target-size, ...); {} runs them all, rules picks
-   *  some by axe id. They run once per variant, at the first width only. */
+  /** The axe-core WCAG rules (label, button-name, color-contrast, target-size, ...). Left out or {}: all of them; rules
+   *  picks some by axe id. They run once per variant, at the first width only. */
   axe?: { rules?: string[] }
-  /** The words rules (raw-id, raw-slug, repeat-neighbour, empty-mark, avoid-word) read the text the screen shows; {}
-   *  runs them all, avoid lists words the screen must not show. */
+  /** The words rules (raw-id, raw-slug, repeat-neighbour, empty-mark, avoid-word) read the text the screen shows.
+   *  Left out or {}: all of them; avoid lists words the screen must not show. */
   words?: WordsRoles
-  /** The rule set: a level for each rule by id, such as { 'heading-skip': 'fail', 'axe/target-size': 'off' }. A rule
-   *  left out keeps its own level. An id that no family has stops the run before any page opens. */
+  /** The rule set: a level for each rule by id, such as { 'heading-skip': 'fail', 'axe/target-size': 'off' }, or for
+   *  each rule of a family by its config key, such as { axe: 'off' }. A rule's own id wins over its family's key; a rule
+   *  left out keeps its own level. Every family runs unless all its rules are off. An id that no family or rule has
+   *  stops the run before any page opens. */
   rules?: Record<string, Level>
   /** Log in before pages load: POST { password } to url in the browser context, so its cookie goes with each page.
    *  Take the password from the environment; the run never prints it. */
@@ -160,7 +163,10 @@ export async function run(cfg: Config): Promise<Report> {
   const list = await targets(cfg)
   const variants: Variant[] = cfg.variants?.length ? cfg.variants : [{ name: 'default' }]
   const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [], warnings: [] }
-  const known = new Set(FAMILIES.flatMap((f) => f.ids))
+  const known = new Set(FAMILIES.flatMap((f) => [f.key, ...f.ids]))
+  /** A rule's level: its own id in the table, then its family's key, then the rule's own level. */
+  const levelOf = (f: Family<unknown>, id: string, own?: Level): Level => cfg.rules?.[id] ?? cfg.rules?.[f.key] ?? own ?? 'fail'
+  const live = FAMILIES.filter((f) => f.ids.some((id) => levelOf(f, id) !== 'off'))
   for (const id of Object.keys(cfg.rules ?? {})) if (!known.has(id)) report.errors.push(`rules: no rule has the id ${id}`)
   if (report.errors.length) return report
   const browser = await chromium.launch()
@@ -222,9 +228,9 @@ export async function run(cfg: Config): Promise<Report> {
                 await page.setViewportSize({ width: w, height: 800 })
                 await settle(page)
               }
-              const add = (where: string, fs: readonly Finding[]) => {
+              const add = (fam: Family<unknown>, where: string, fs: readonly Finding[]) => {
                 for (const f of fs) {
-                  const level = cfg.rules?.[f.id] ?? f.level ?? 'fail'
+                  const level = levelOf(fam, f.id, f.level)
                   if (level === 'off') continue
                   report.checks++
                   if (f.ok) continue
@@ -234,12 +240,12 @@ export async function run(cfg: Config): Promise<Report> {
                   ;(level === 'warn' ? report.warnings : report.failures).push({ page: t.label, variant: name, where, finding })
                 }
               }
-              for (const f of FAMILIES) {
-                const roles = cfg[f.key as keyof Config]
-                if (!roles || (f.firstWidthOnly && w !== widths[0])) continue
+              for (const f of live) {
+                if (f.firstWidthOnly && w !== widths[0]) continue
+                const roles = cfg[f.key as keyof Config] ?? f.defaults
                 for (const c of await measure(() => f.check(page, roles))) {
                   if (c.box) report.boxes++
-                  add(c.where, c.findings)
+                  add(f, c.where, c.findings)
                 }
               }
             }

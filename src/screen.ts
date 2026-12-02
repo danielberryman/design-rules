@@ -40,8 +40,8 @@ export interface ScreenModel {
   landmarks: { role: string; label: string; name: string; inside: string | null }[]
   /** Pairs of sibling sections stacked one above the other: the gap between them and the largest gap inside them. */
   gaps: { a: string; b: string; between: number; inner: number }[]
-  /** Section headings: the gap from the section above, and the gap to the heading's own content. */
-  headed: { name: string; above: number; below: number }[]
+  /** Headings in main: the gap from the block directly above (prev), and the gap to the block that follows. */
+  headed: { name: string; prev: string; above: number; below: number }[]
   /** h1 count in the document, how many sit in main, and where the one in main sits. */
   title: { count: number; inMain: number; above: string | null; left: number | null; edge: number | null }
   /** Prose blocks of three lines or more (characters per line), and justified prose of two lines or more. */
@@ -184,15 +184,36 @@ export function collectScreen(given: ScreenRoles): ScreenModel {
       if (rb.top < ra.bottom - 1 || rb.left >= ra.right || rb.right <= ra.left) continue
       const between = rb.top - ra.bottom
       gaps.push({ a: nameOf(a), b: nameOf(b), between, inner: Math.max(innerMax(a), innerMax(b)) })
-      // The section's heading: the first heading whose section is b, in b's first block.
-      const bs = blocks(b)
-      const h = [...b.querySelectorAll(roles.heading)].find((x) => shown(x) && holder(x) === b)
-      if (!h || bs.length < 2) continue
-      const at = bs.findIndex((x) => x === h || x.contains(h))
-      if (at !== 0) continue
-      const content = bs[1]
+    }
+  }
+
+  // section-heading: each heading in main, with the block directly above it and the block that follows it. A heading
+  // first (or last) in its block takes the block's own neighbour, up to main or a part drawn as a box (its edge is
+  // what sits above, and heading-close checks that). A neighbour beside the heading, not above or below, skips it.
+  const across = (a: R, b: R) => a.left < b.right - 1 && a.right > b.left + 1
+  const neighbour = (h: Element, dir: 'previousElementSibling' | 'nextElementSibling'): Element | null => {
+    const rh = rectOf(h)
+    for (let x: Element = h; ; ) {
+      let s = x[dir]
+      while (s && !(shown(s) && inFlow(s))) s = s[dir]
+      if (s) {
+        const rs = rectOf(s)
+        const stacked = dir === 'previousElementSibling' ? rs.bottom <= rh.top + 1 : rs.top >= rh.bottom - 1
+        return stacked && across(rs, rh) ? s : null
+      }
+      const up = x.parentElement
+      if (!up || up === main || !main?.contains(up) || boxed(up)) return null
+      x = up
+    }
+  }
+  if (main) {
+    for (const h of main.querySelectorAll(roles.heading)) {
+      if (!shown(h) || !inFlow(h)) continue
+      const above = neighbour(h, 'previousElementSibling')
+      const below = above && neighbour(h, 'nextElementSibling')
+      if (!above || !below) continue
       const rh = rectOf(h)
-      headed.push({ name: nameOf(h), above: rh.top - ra.bottom, below: rectOf(content).top - rh.bottom })
+      headed.push({ name: nameOf(h), prev: nameOf(above), above: rh.top - rectOf(above).bottom, below: rectOf(below).top - rh.bottom })
     }
   }
 
@@ -402,10 +423,10 @@ export const SCREEN_RULES: readonly ScreenRule[] = [
   {
     id: 'section-heading',
     n: 6,
-    says: 'A section heading is closer to its own content than to the section above.',
+    says: 'A heading is closer to what follows it than to the block directly above it (a section, a meta row, any block).',
     test: (m) => {
       if (m.headed.length === 0) return null
-      const bad = m.headed.filter((h) => !(h.below < h.above)).map((h) => `${h.name} to content ${r1(h.below)}, to section above ${r1(h.above)}`)
+      const bad = m.headed.filter((h) => !(h.below < h.above)).map((h) => `${h.name} to content ${r1(h.below)}, to ${h.prev} above ${r1(h.above)}`)
       return few(bad, `${m.headed.length} heading(s) fit`)
     },
   },
@@ -515,5 +536,6 @@ export function checkScreen(m: ScreenModel): Finding[] {
 export const screenRules: Family<ScreenRoles> = {
   key: 'screen',
   ids: SCREEN_RULES.map((r) => r.id),
+  defaults: {},
   check: async (page, roles) => [{ where: 'screen', findings: checkScreen(await page.evaluate(collectScreen, roles)) }],
 }

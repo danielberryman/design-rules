@@ -12,8 +12,11 @@ export interface Checked {
 }
 
 export interface Family<Roles> {
-  /** The config key that turns the family on and carries its roles. */
+  /** The config key that carries the family's roles. In the rules table it sets the level of each of the family's
+   *  rules (a rule's own id wins), so { axe: 'off' } turns the whole family off. */
   key: string
+  /** The roles the family runs with when the config does not give its key: every family runs unless its rules are off. */
+  defaults: Roles
   /** The id of each rule the family can report, for the config's rules table. */
   ids: readonly string[]
   /** Run only at the first width: the rules do not change with the page width. */

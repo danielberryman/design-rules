@@ -156,6 +156,24 @@ describe('section-heading: a section heading is closer to its own content than t
   })
 })
 
+// section-heading, widened (owner 2026-12-01): a card held a meta row ("Open · Opened Jan 1"), then an h3 "Promises
+// brought in", then content; the rule looked only at the section above, so it never compared the h3 to the meta row.
+describe('section-heading: a heading is closer to what follows it than to the block directly above it', () => {
+  const cardWith = (above: number, below: number) =>
+    `<main><h1>Goal</h1><div class="card stack" style="border:1px solid #888;padding:12px">` +
+    `<div class="meta" style="margin-bottom:${above}px">Open · Opened Jan 1</div>` +
+    `<h3 class="promises" style="margin-bottom:${below}px">Promises brought in</h3><p>Keep the books dry.</p></div></main>`
+  it('passes a heading 24 below a meta row and 8 above its content', async () => {
+    expect((await rule(cardWith(24, 8), 'section-heading'))?.ok).toBe(true)
+  })
+  it('fails a heading 4 below a meta row and 16 above its content, and names both', async () => {
+    const f = await rule(cardWith(4, 16), 'section-heading')
+    expect(f?.ok).toBe(false)
+    expect(f?.got).toContain('h3.promises')
+    expect(f?.got).toContain('div.meta')
+  })
+})
+
 describe('screen-title: one h1, at the top and leading edge of main', () => {
   it('passes one h1 first in main', async () => {
     expect((await rule('<main><h1>Move</h1><p>Pack the books.</p></main>', 'screen-title'))?.ok).toBe(true)
