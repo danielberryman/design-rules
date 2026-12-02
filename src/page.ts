@@ -2,6 +2,7 @@
 // Sources: docs/research/reports/Mobile widths and button labels.md (hub), rules B1, B2 and B5.
 // collectPage runs inside the page (Playwright's page.evaluate), so it imports nothing and keeps every helper inside.
 import { TOL, type Finding, type Rect } from './relations.ts'
+import type { Family } from './family.ts'
 
 /** Where a project's buttons are on a page: CSS selectors. */
 export interface PageRoles {
@@ -228,4 +229,10 @@ export function checkPage(m: PageModel): Finding[] {
     if (res) out.push({ id: r.id, n: r.n, says: r.says, ...res })
   }
   return out
+}
+
+/** The page rules: the whole page measured once per width. */
+export const pageRules: Family<PageRoles> = {
+  key: 'page',
+  check: async (page, roles) => [{ where: 'page', findings: checkPage(await page.evaluate(collectPage, roles)) }],
 }

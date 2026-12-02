@@ -1,11 +1,17 @@
 // run: opens each page in each variant, measures each component the config names, and checks the relations.
 // It prints only what fails, one line each, so a session that reads the output spends few tokens.
 import { chromium, type Page } from 'playwright'
-import { collect, type ComponentRoles } from './collect.ts'
-import { check, type Finding } from './relations.ts'
-import { checkPage, collectPage, type PageRoles } from './page.ts'
-import { checkScreen, collectScreen, type ScreenRoles } from './screen.ts'
-import { runAxe } from './axe.ts'
+import { componentRules, type ComponentRoles } from './collect.ts'
+import type { Finding } from './relations.ts'
+import { pageRules, type PageRoles } from './page.ts'
+import { screenRules, type ScreenRoles } from './screen.ts'
+import { axeRules } from './axe.ts'
+import type { Family } from './family.ts'
+
+/** The rule families, in report order. Each runs when its config key is set; adding one is a line here and a key in
+ *  Config, never a change to run. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each family takes its own roles type
+export const FAMILIES: readonly Family<any>[] = [componentRules, pageRules, screenRules, axeRules]
 
 export interface Variant {
   /** A short name for the report line, such as "dark sharp". */
@@ -209,17 +215,14 @@ export async function run(cfg: Config): Promise<Report> {
                   if (!f.ok) (f.level === 'warn' ? report.warnings : report.failures).push({ page: t.label, variant: name, where, finding: f })
                 }
               }
-              for (const roles of cfg.components) {
-                for (const m of await measure(() => page.evaluate(collect, roles))) {
-                  report.boxes++
-                  add(m.where, check(m.model))
+              for (const f of FAMILIES) {
+                const roles = cfg[f.key as keyof Config]
+                if (!roles || (f.firstWidthOnly && w !== widths[0])) continue
+                for (const c of await measure(() => f.check(page, roles))) {
+                  if (c.box) report.boxes++
+                  add(c.where, c.findings)
                 }
               }
-              const pageRoles = cfg.page
-              if (pageRoles) add('page', checkPage(await measure(() => page.evaluate(collectPage, pageRoles))))
-              const screenRoles = cfg.screen
-              if (screenRoles) add('screen', checkScreen(await measure(() => page.evaluate(collectScreen, screenRoles))))
-              if (cfg.axe && w === widths[0]) add('axe', await measure(() => runAxe(page, cfg.axe!.rules)))
             }
           } catch (e) {
             report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)

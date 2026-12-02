@@ -66,6 +66,12 @@ The WCAG rules that axe-core decides with no person to judge. Each prints as `ax
 | `axe/link-in-text-block` | 1.4.1 | A link in a sentence shows more than colour. axe passes a link of the same colour as its text. |
 | `axe/label-content-name-mismatch` | 2.5.3 | A control's name holds the words it shows. |
 
+### Adding rules
+
+Each rule family is one module that exports a `Family` (`src/family.ts`): a config key and one `check(page, roles)`
+that measures the page and returns findings. Add the family to `FAMILIES` in `run.ts` and its key to `Config`. `run`
+never learns how a family measures.
+
 ## Use
 
 Needs Node 22.18 or later (it runs the TypeScript directly) and Playwright's Chromium (`npx playwright install chromium`).

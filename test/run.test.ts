@@ -100,3 +100,16 @@ describe('run: axe rules', () => {
     expect(r.failures).toEqual([])
   })
 })
+
+// Deep-module check (owner 2026-12-01): the package's interface is run and format; each rule family hides its own
+// collect-then-check steps behind one check(page, roles), and run only loops over the families.
+import { FAMILIES } from '../src/run.ts'
+
+describe('the interface', () => {
+  it('exports only run and format (and types)', async () => {
+    expect(Object.keys(await import('../src/index.ts')).sort()).toEqual(['format', 'run'])
+  })
+  it('runs one family per config key, each named by its key', () => {
+    expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe'])
+  })
+})

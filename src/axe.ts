@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import type { Page } from 'playwright'
 import type { Finding } from './relations.ts'
+import type { Family } from './family.ts'
 
 /** Each rule's WCAG success criterion, and what it says in plain words. */
 const RULES: Record<string, { n: string; says: string }> = {
@@ -54,4 +55,11 @@ export async function runAxe(page: Page, rules: readonly string[] = Object.keys(
     const got = parts.length ? `${parts.slice(0, 3).join(', ')}${parts.length > 3 ? ` and ${parts.length - 3} more` : ''}` : 'none'
     return { id: `axe/${id}`, n: RULES[id]?.n ?? id, says: RULES[id]?.says ?? id, ok: parts.length === 0, got }
   })
+}
+
+/** The axe rules: { rules } picks some by axe id; {} runs them all. Colours and names do not change with the width. */
+export const axeRules: Family<{ rules?: string[] }> = {
+  key: 'axe',
+  firstWidthOnly: true,
+  check: async (page, o) => [{ where: 'axe', findings: await runAxe(page, o.rules) }],
 }

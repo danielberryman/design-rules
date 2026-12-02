@@ -5,6 +5,7 @@
 // collectScreen runs inside the page (Playwright's page.evaluate), so it imports nothing and keeps every helper inside.
 // It moves focus to check focus-hidden, then puts the scroll back at the top.
 import { TOL, type Finding } from './relations.ts'
+import type { Family } from './family.ts'
 
 /** Where a project's screen parts are: CSS selectors. Each one left out takes the generic default. */
 export interface ScreenRoles {
@@ -508,4 +509,10 @@ export function checkScreen(m: ScreenModel): Finding[] {
     if (res) out.push({ id: r.id, n: r.n, says: r.says, ...(r.level ? { level: r.level } : {}), ...res })
   }
   return out
+}
+
+/** The screen rules: the screen's landmarks, headings, gaps and edges, measured once per width. */
+export const screenRules: Family<ScreenRoles> = {
+  key: 'screen',
+  check: async (page, roles) => [{ where: 'screen', findings: checkScreen(await page.evaluate(collectScreen, roles)) }],
 }
