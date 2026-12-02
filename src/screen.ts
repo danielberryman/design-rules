@@ -271,7 +271,9 @@ export function collectScreen(given: ScreenRoles): ScreenModel {
   // left-edges-screen: per container, blocks grouped into columns by horizontal overlap.
   const columns: ScreenModel['columns'] = []
   for (const c of containers) {
-    const bs = blocks(c).filter((b) => !b.matches('ul, ol, dl, blockquote, nav, [role=navigation]') && getComputedStyle(b).textAlign !== 'center')
+    // A centred block and a row pushed to the end (justify-content: flex-end) have no left edge of their own.
+    const pushed = (s: CSSStyleDeclaration) => s.textAlign === 'center' || (/flex/.test(s.display) && /^row/.test(s.flexDirection) && /^(flex-end|end|right)$/.test(s.justifyContent))
+    const bs = blocks(c).filter((b) => !b.matches('ul, ol, dl, blockquote, nav, [role=navigation]') && !pushed(getComputedStyle(b)))
     const cols: Element[][] = []
     for (const b of bs) {
       const rb = rectOf(b)

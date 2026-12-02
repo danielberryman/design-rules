@@ -97,14 +97,19 @@ export function collect(roles: ComponentRoles): Measured[] {
     return !clear || edge || s.backgroundImage !== 'none'
   }
 
-  /** The nearest part between el and box that draws its own surface (a button, a chip), or null. */
+  /** A control's box is its edge, with or without a fill: it is the target, and it shows on hover and focus. So a ghost
+   *  button counts by its box, as a Badge or an outline button does. */
+  const CONTROL = 'button, [role=button], [role=tab], input[type=button], input[type=submit], input[type=reset]'
+  /** The outermost part between el and box that draws its own surface (a button, a chip) or is a control, or null. */
   function surfacedPart(el: Element, box: Element): Element | null {
     let found: Element | null = null
-    for (let e: Element | null = el; e && e !== box; e = e.parentElement) if (visibleFill(getComputedStyle(e))) found = e
+    for (let e: Element | null = el; e && e !== box; e = e.parentElement) if (visibleFill(getComputedStyle(e)) || e.matches(CONTROL)) found = e
     return found
   }
-  /** The Box's content edges: lines of loose text, and the outer edge of each surfaced part that holds text. */
-  function contentRects(box: Element): R[] {
+  /** The Box's content edges: lines of loose text, loose pictures, and the outer edge of each surfaced part that holds
+   *  text or a picture. A picture is content as words are: on /replay a card ends in two screenshots. An icon (svg) counts
+   *  only through the part that draws it (an icon-only button); a loose icon sits on a line of words. */
+  function contentRects(box: Element): (R & { end?: boolean })[] {
     const loose: R[] = []
     const parts = new Set<Element>()
     const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
@@ -113,11 +118,23 @@ export function collect(roles: ComponentRoles): Measured[] {
       const part = surfacedPart(n.parentElement, box)
       if (part) parts.add(part)
     }
+    for (const pic of box.querySelectorAll('img, video, canvas, iframe, svg')) {
+      const r = pic.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0 || !shown(pic)) continue
+      const part = surfacedPart(pic, box)
+      if (part) parts.add(part)
+      else if (pic.localName !== 'svg') loose.push(rect(r))
+    }
     for (const r of textRects(box)) loose.push(r)
     const partRects = [...parts].map((p) => rect(p.getBoundingClientRect()))
     // A text line inside a part is covered by that part's rect.
     const inside = (r: R, p: R) => r.top >= p.top - 1 && r.bottom <= p.bottom + 1 && r.left >= p.left - 1 && r.right <= p.right + 1
-    return [...loose.filter((r) => !partRects.some((p) => inside(r, p))), ...partRects]
+    // A row pushed to the end: its content's left edge is where the words end, not an edge.
+    const endRows = [...box.querySelectorAll('*')].flatMap((el) => {
+      const s = getComputedStyle(el)
+      return /flex/.test(s.display) && /^row/.test(s.flexDirection) && /^(flex-end|end|right)$/.test(s.justifyContent) ? [rect(el.getBoundingClientRect())] : []
+    })
+    return [...loose.filter((r) => !partRects.some((p) => inside(r, p))), ...partRects].map((r) => (endRows.some((e) => inside(r, e)) ? { ...r, end: true } : r))
   }
 
   const nameOf = (el: Element) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}`

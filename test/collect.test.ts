@@ -131,3 +131,53 @@ describe('balanced: top = bottom only for a box whose height comes from its cont
     expect(named?.ok).toBe(false)
   })
 })
+
+// rules-3 (2026-12-02): content is what a person sees, not only words. On /replay each FormCard ends in two screenshots
+// (img), so "bottom 1282" was the pictures, not a stretched panel. On /station-kit-preview a Panel ends in an icon-only
+// outline button: a drawn part with no words, so the rule missed it and read bottom 20 for 14.
+describe('balanced: pictures and drawn parts with no words are content', () => {
+  const balancedOf = async (inner: string) =>
+    check((await measure(`<!doctype html><style>body{margin:0;font:16px/1.4 sans-serif} p{margin:0}
+      .card{border:1px solid #888;background:#fff;padding:16px}</style><div class="card">${inner}</div>`, { name: 'Card', box: '.card' }))[0].model).find((f) => f.id === 'balanced')
+
+  it('ends at a picture under the words, not at the words', async () => {
+    const pic = '<img alt="" style="display:block;width:100%;height:200px;background:#ccc" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">'
+    const f = await balancedOf(`<p style="line-height:1;text-box:trim-both cap alphabetic">Step one</p>${pic}`)
+    expect(f?.got).toContain('bottom 16,')
+  })
+  it('ends at an icon-only button with a fill, as at a button with words', async () => {
+    const icon = '<button aria-label="Add" style="display:block;margin:0;padding:0;width:40px;height:40px;border:1px solid #888;background:#fff"><svg width="16" height="16"><rect width="16" height="16"/></svg></button>'
+    const f = await balancedOf(`<p style="line-height:1;text-box:trim-both cap alphabetic">Buttons</p>${icon}`)
+    expect(f?.got).toContain('bottom 16,')
+  })
+})
+
+// rules-3: a row pushed to the end (justify-content: flex-end, StationFrame's focus head) has no left edge of its
+// own: its left edge is wherever the words end, so it never lines up with anything on purpose.
+describe('left-edges: a row pushed to the end has no left edge', () => {
+  it('skips a button in a flex-end row that lands 2px off a text edge', async () => {
+    const html = `<!doctype html><style>body{margin:0;font:16px/1.4 sans-serif} p{margin:0}
+      .card{border:1px solid #888;background:#fff;padding:16px;width:200px}</style>
+      <div class="card"><div style="display:flex;justify-content:flex-end"><a style="display:block;width:196px;border:1px solid #888;background:#eee">Open as page</a></div>
+      <p>Pack the books</p><p>Plan the move</p></div>`
+    const [m] = await measure(html, { name: 'Card', box: '.card' })
+    // The link is 198 wide in a 200 row, so its left edge sits 2px right of the words' edge.
+    expect(m.model.texts.some((t) => Math.abs(t.left - m.model.texts[m.model.texts.length - 1].left) > 1)).toBe(true)
+    expect(check(m.model).find((f) => f.id === 'left-edges')?.ok).toBe(true)
+  })
+})
+
+// rules-3: on /channel a ListCard's rows are ghost buttons and its last row holds a Badge. balanced read the ghost
+// button by its words (top 27.5) and the Badge by its fill (bottom 8.5), so no CSS could make them equal. A control is
+// measured by its box, as a filled part is: its box is its target, and it shows on hover and focus.
+describe('balanced: a control counts by its box, with or without a fill', () => {
+  it('passes a card whose first row is a ghost button and whose last row is a badge, each 16 from the edge', async () => {
+    const html = `<!doctype html><style>body{margin:0;font:16px/1.5 sans-serif}
+      .card{border:1px solid #888;background:#fff;padding:16px;width:300px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+      button{all:unset;display:block;padding:4px 8px;line-height:24px} .badge{display:block;padding:4px 8px;line-height:24px;background:#ddd}</style>
+      <div class="card"><button>Conversation</button><span class="badge">Closed</span></div>`
+    const [m] = await measure(html, { name: 'Card', box: '.card' })
+    const f = check(m.model).find((x) => x.id === 'balanced')
+    expect(f?.got).toContain('top 16, bottom 16,')
+  })
+})

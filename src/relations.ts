@@ -19,6 +19,12 @@ export interface Row {
   trimmed?: boolean
 }
 
+/** A content edge. end: it sits in a row pushed to the end (justify-content: flex-end), so its left edge is where its
+ *  words end, never an edge it lines up on. */
+export interface Edge extends Rect {
+  end?: boolean
+}
+
 export interface Rounded {
   /** What the part is, for the report line. */
   name: string
@@ -42,8 +48,9 @@ export interface Model {
   /** The heading's text box, or null when the story draws no heading. */
   heading: Rect | null
   rows: Row[]
-  /** Content edges: lines of loose text, and the outer edge of each filled part (a button, a chip) that holds text. */
-  texts: Rect[]
+  /** Content edges: lines of loose text, pictures (img, video, canvas), and the outer edge of each filled part (a button,
+   *  a chip) that holds text or a picture. */
+  texts: Edge[]
   /** Every part inside the box with a corner and a fill or an edge. */
   rounded: Rounded[]
   /** Parts drawn past the box's edge, by how much, and the box that holds them. Left out: not measured. */
@@ -168,12 +175,13 @@ export const RULES: readonly Rule[] = [
     n: 8,
     says: 'The heading lines up with the row text, and no two text edges miss by 1-3px.',
     test: (m) => {
-      if (m.texts.length < 2) return null
+      const starts = m.texts.filter((t) => !t.end)
+      if (starts.length < 2) return null
       const bad: string[] = []
       if (m.heading && m.rows.length > 0 && Math.abs(m.heading.left - m.rows[0].text.left) > TOL) {
         bad.push(`heading ${r1(m.heading.left - m.box.outer.left)} vs row ${r1(m.rows[0].text.left - m.box.outer.left)}`)
       }
-      const lefts = [...new Set(m.texts.map((t) => r1(t.left)))].sort((a, b) => a - b)
+      const lefts = [...new Set(starts.map((t) => r1(t.left)))].sort((a, b) => a - b)
       for (let i = 1; i < lefts.length; i++) {
         const d = lefts[i] - lefts[i - 1]
         if (d > TOL && d <= NEAR_MISS) bad.push(`edges ${r1(lefts[i - 1] - m.box.outer.left)} and ${r1(lefts[i] - m.box.outer.left)} miss by ${r1(d)}`)
