@@ -166,3 +166,18 @@ describe('left-edges: a row pushed to the end has no left edge', () => {
     expect(check(m.model).find((f) => f.id === 'left-edges')?.ok).toBe(true)
   })
 })
+
+// rules-3: on /channel a ListCard's rows are ghost buttons and its last row holds a Badge. balanced read the ghost
+// button by its words (top 27.5) and the Badge by its fill (bottom 8.5), so no CSS could make them equal. A control is
+// measured by its box, as a filled part is: its box is its target, and it shows on hover and focus.
+describe('balanced: a control counts by its box, with or without a fill', () => {
+  it('passes a card whose first row is a ghost button and whose last row is a badge, each 16 from the edge', async () => {
+    const html = `<!doctype html><style>body{margin:0;font:16px/1.5 sans-serif}
+      .card{border:1px solid #888;background:#fff;padding:16px;width:300px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+      button{all:unset;display:block;padding:4px 8px;line-height:24px} .badge{display:block;padding:4px 8px;line-height:24px;background:#ddd}</style>
+      <div class="card"><button>Conversation</button><span class="badge">Closed</span></div>`
+    const [m] = await measure(html, { name: 'Card', box: '.card' })
+    const f = check(m.model).find((x) => x.id === 'balanced')
+    expect(f?.got).toContain('top 16, bottom 16,')
+  })
+})

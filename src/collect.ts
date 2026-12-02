@@ -97,10 +97,13 @@ export function collect(roles: ComponentRoles): Measured[] {
     return !clear || edge || s.backgroundImage !== 'none'
   }
 
-  /** The nearest part between el and box that draws its own surface (a button, a chip), or null. */
+  /** A control's box is its edge, with or without a fill: it is the target, and it shows on hover and focus. So a ghost
+   *  button counts by its box, as a Badge or an outline button does. */
+  const CONTROL = 'button, [role=button], [role=tab], input[type=button], input[type=submit], input[type=reset]'
+  /** The outermost part between el and box that draws its own surface (a button, a chip) or is a control, or null. */
   function surfacedPart(el: Element, box: Element): Element | null {
     let found: Element | null = null
-    for (let e: Element | null = el; e && e !== box; e = e.parentElement) if (visibleFill(getComputedStyle(e))) found = e
+    for (let e: Element | null = el; e && e !== box; e = e.parentElement) if (visibleFill(getComputedStyle(e)) || e.matches(CONTROL)) found = e
     return found
   }
   /** The Box's content edges: lines of loose text, loose pictures, and the outer edge of each surfaced part that holds
