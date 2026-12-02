@@ -1,6 +1,6 @@
 // collect: measures a drawn page into Models for relations.ts. It runs inside the page (the runner sends it with
 // Playwright's page.evaluate), so it imports nothing and every helper sits inside the one function.
-import { check, type Model } from './relations.ts'
+import { check, RULES, type Model } from './relations.ts'
 import type { Family } from './family.ts'
 
 /** Where a project's component is on a page: CSS selectors. heading and row are found inside the box. */
@@ -161,6 +161,7 @@ export function collect(roles: ComponentRoles): Measured[] {
 /** The component rules: each box the roles find, measured in the page and checked against the relation rules. */
 export const componentRules: Family<ComponentRoles[]> = {
   key: 'components',
+  ids: RULES.map((r) => r.id),
   async check(page, list) {
     const out = []
     for (const roles of list) for (const m of await page.evaluate(collect, roles)) out.push({ where: m.where, box: true, findings: check(m.model) })

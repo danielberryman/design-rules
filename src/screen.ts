@@ -514,5 +514,6 @@ export function checkScreen(m: ScreenModel): Finding[] {
 /** The screen rules: the screen's landmarks, headings, gaps and edges, measured once per width. */
 export const screenRules: Family<ScreenRoles> = {
   key: 'screen',
+  ids: SCREEN_RULES.map((r) => r.id),
   check: async (page, roles) => [{ where: 'screen', findings: checkScreen(await page.evaluate(collectScreen, roles)) }],
 }

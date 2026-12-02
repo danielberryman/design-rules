@@ -66,6 +66,16 @@ The WCAG rules that axe-core decides with no person to judge. Each prints as `ax
 | `axe/link-in-text-block` | 1.4.1 | A link in a sentence shows more than colour. axe passes a link of the same colour as its text. |
 | `axe/label-content-name-mismatch` | 2.5.3 | A control's name holds the words it shows. |
 
+### Rule sets (`rules` in the config)
+
+One config file is one rule set. Its `rules` table sets each rule by id to `fail`, `warn` or `off`:
+
+```ts
+rules: { 'heading-skip': 'fail', 'axe/target-size': 'warn', concentric: 'off' }
+```
+
+A rule left out keeps its own level. `warn` prints `WARN` and does not fail the run. `off` does not check the rule, and it does not count in the checks. An id that no rule has stops the run before any page opens, so a typo never turns a rule off. Keep two config files for two rule sets, such as a strict set and a trial set.
+
 ### Adding rules
 
 Each rule family is one module that exports a `Family` (`src/family.ts`): a config key and one `check(page, roles)`

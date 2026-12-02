@@ -234,5 +234,6 @@ export function checkPage(m: PageModel): Finding[] {
 /** The page rules: the whole page measured once per width. */
 export const pageRules: Family<PageRoles> = {
   key: 'page',
+  ids: PAGE_RULES.map((r) => r.id),
   check: async (page, roles) => [{ where: 'page', findings: checkPage(await page.evaluate(collectPage, roles)) }],
 }

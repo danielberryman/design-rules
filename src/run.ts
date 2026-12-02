@@ -13,6 +13,9 @@ import type { Family } from './family.ts'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each family takes its own roles type
 export const FAMILIES: readonly Family<any>[] = [componentRules, pageRules, screenRules, axeRules]
 
+/** How a rule counts in this rule set: fail breaks the run, warn prints WARN, off does not check it. */
+export type Level = 'fail' | 'warn' | 'off'
+
 export interface Variant {
   /** A short name for the report line, such as "dark sharp". */
   name: string
@@ -35,6 +38,9 @@ export interface Config {
   /** The axe-core WCAG rules (label, button-name, color-contrast, target-size, ...); {} runs them all, rules picks
    *  some by axe id. They run once per variant, at the first width only. */
   axe?: { rules?: string[] }
+  /** The rule set: a level for each rule by id, such as { 'heading-skip': 'fail', 'axe/target-size': 'off' }. A rule
+   *  left out keeps its own level. An id that no family has stops the run before any page opens. */
+  rules?: Record<string, Level>
   /** Log in before pages load: POST { password } to url in the browser context, so its cookie goes with each page.
    *  Take the password from the environment; the run never prints it. */
   login?: { url: string; password: string }
@@ -150,6 +156,9 @@ export async function run(cfg: Config): Promise<Report> {
   const list = await targets(cfg)
   const variants: Variant[] = cfg.variants?.length ? cfg.variants : [{ name: 'default' }]
   const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [], warnings: [] }
+  const known = new Set(FAMILIES.flatMap((f) => f.ids))
+  for (const id of Object.keys(cfg.rules ?? {})) if (!known.has(id)) report.errors.push(`rules: no rule has the id ${id}`)
+  if (report.errors.length) return report
   const browser = await chromium.launch()
   try {
     const widths = cfg.widths?.length ? cfg.widths : [cfg.width ?? 1024]
@@ -211,8 +220,14 @@ export async function run(cfg: Config): Promise<Report> {
               }
               const add = (where: string, fs: readonly Finding[]) => {
                 for (const f of fs) {
+                  const level = cfg.rules?.[f.id] ?? f.level ?? 'fail'
+                  if (level === 'off') continue
                   report.checks++
-                  if (!f.ok) (f.level === 'warn' ? report.warnings : report.failures).push({ page: t.label, variant: name, where, finding: f })
+                  if (f.ok) continue
+                  // The finding carries the level the table gave it.
+                  const { level: _own, ...rest } = f
+                  const finding: Finding = level === 'warn' ? { ...rest, level } : rest
+                  ;(level === 'warn' ? report.warnings : report.failures).push({ page: t.label, variant: name, where, finding })
                 }
               }
               for (const f of FAMILIES) {

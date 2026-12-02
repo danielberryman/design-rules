@@ -14,6 +14,8 @@ export interface Checked {
 export interface Family<Roles> {
   /** The config key that turns the family on and carries its roles. */
   key: string
+  /** The id of each rule the family can report, for the config's rules table. */
+  ids: readonly string[]
   /** Run only at the first width: the rules do not change with the page width. */
   firstWidthOnly?: boolean
   check(page: Page, roles: Roles): Promise<Checked[]>

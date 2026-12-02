@@ -60,6 +60,7 @@ export async function runAxe(page: Page, rules: readonly string[] = Object.keys(
 /** The axe rules: { rules } picks some by axe id; {} runs them all. Colours and names do not change with the width. */
 export const axeRules: Family<{ rules?: string[] }> = {
   key: 'axe',
+  ids: AXE_RULES,
   firstWidthOnly: true,
   check: async (page, o) => [{ where: 'axe', findings: await runAxe(page, o.rules) }],
 }

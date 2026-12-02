@@ -113,3 +113,44 @@ describe('the interface', () => {
     expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe'])
   })
 })
+
+// The rules table (owner 2026-12-01): one config is one rule set. It sets each rule by id to fail, warn or off, and
+// run applies it in its one findings path. An id that no family has stops the run before any page opens.
+describe('run: the rules table', () => {
+  const skip = page('<main><h1>Move</h1><h2>A</h2><h4>B</h4></main>')
+  const ids = (fs: { finding: { id: string } }[]) => fs.map((f) => f.finding.id)
+
+  it('turns a warning rule into a failure with fail', async () => {
+    const r = await run({ pages: { urls: [skip] }, components: [], screen: {}, rules: { 'heading-skip': 'fail' } })
+    expect(ids(r.failures)).toContain('heading-skip')
+    expect(ids(r.warnings)).not.toContain('heading-skip')
+  })
+
+  it('turns a failing rule into a warning with warn', async () => {
+    const plain = await run({ pages: { urls: [page('<div><h1>Move</h1></div>')] }, components: [], screen: {} })
+    const broken = ids(plain.failures)
+    expect(broken.length).toBeGreaterThan(0)
+    const id = broken[0]
+    const r = await run({ pages: { urls: [page('<div><h1>Move</h1></div>')] }, components: [], screen: {}, rules: { [id]: 'warn' } })
+    expect(ids(r.failures)).not.toContain(id)
+    expect(ids(r.warnings)).toContain(id)
+  })
+
+  it('drops a rule set to off: no finding and no check', async () => {
+    const plain = await run({ pages: { urls: [skip] }, components: [], screen: {} })
+    const r = await run({ pages: { urls: [skip] }, components: [], screen: {}, rules: { 'heading-skip': 'off' } })
+    expect([...ids(r.failures), ...ids(r.warnings)]).not.toContain('heading-skip')
+    expect(r.checks).toBe(plain.checks - 1)
+  })
+
+  it('stops before any page opens when the table names an id that no family has', async () => {
+    const r = await run({ pages: { urls: [skip] }, components: [], screen: {}, rules: { 'heading-skp': 'off' } })
+    expect(r.errors).toEqual(['rules: no rule has the id heading-skp'])
+    expect(r.checks).toBe(0)
+  })
+
+  it('knows the ids of every family, axe included', async () => {
+    const r = await run({ pages: { urls: [] }, components: [], rules: { 'axe/color-contrast': 'warn', concentric: 'off', 'page-edge': 'warn' } })
+    expect(r.errors).toEqual([])
+  })
+})
