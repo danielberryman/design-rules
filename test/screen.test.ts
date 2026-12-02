@@ -270,6 +270,15 @@ describe('left-edges-screen: content in one column shares one left edge', () => 
     )
     expect(f?.ok).toBe(true)
   })
+  // rules-3: StationFrame's focus head (frame.css) is a flex row with justify-content: flex-end. Its button sits at the
+  // end on purpose, so its left edge is where its words end, not an edge of the column.
+  it('skips a row pushed to the end (justify-content: flex-end)', async () => {
+    const f = await rule(
+      `<main><div class="head" style="display:flex;justify-content:flex-end"><a href="/x">Open as page</a></div><h1>Move</h1><p>Pack.</p></main>`,
+      'left-edges-screen',
+    )
+    expect(f?.ok).toBe(true)
+  })
   it('passes two columns side by side, each on its own edge', async () => {
     const f = await rule(
       `<main><h1>Move</h1><div style="display:grid;grid-template-columns:1fr 1fr;gap:24px"><section>${sec(8)}</section><section>${sec(8)}</section></div></main>`,
