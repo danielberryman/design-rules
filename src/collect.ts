@@ -165,6 +165,30 @@ export function collect(roles: ComponentRoles): Measured[] {
     return out
   }
 
+  /** Where the box's height comes from (see Model.box.heightFrom). Measured on hub's real screens at 390 and 1024: the
+   *  box is laid out again with its height free (height auto, no min or max, not stretched or shrunk by a flex or
+   *  grid parent, its width kept) and the style put back at once. A rail drawn 800 high needs 284; a frame held to
+   *  min-height 100vh needs 493 of 800; a panel sized by its content needs what it has. Not within TOL: layout. */
+  const heightFrom = (box: HTMLElement, named: boolean): 'content' | 'layout' | 'page' => {
+    const r = box.getBoundingClientRect()
+    if (!named && r.left <= 1 && r.right >= document.documentElement.clientWidth - 1) return 'page'
+    const old = box.getAttribute('style')
+    const set = (k: string, v: string) => box.style.setProperty(k, v, 'important')
+    set('box-sizing', 'border-box')
+    set('width', `${r.width}px`)
+    set('min-width', '0')
+    set('max-width', 'none')
+    set('height', 'auto')
+    set('min-height', '0')
+    set('max-height', 'none')
+    set('flex', 'none')
+    set('align-self', 'flex-start')
+    const natural = box.getBoundingClientRect().height
+    if (old === null) box.removeAttribute('style')
+    else box.setAttribute('style', old)
+    return Math.abs(natural - r.height) <= 1 ? 'content' : 'layout'
+  }
+
   // A Box is a drawn surface: one with no fill, border or image has no edges to balance.
   const found = roles.box
     ? [...document.querySelectorAll<HTMLElement>(roles.box)].filter((b) => visibleFill(getComputedStyle(b)))
@@ -198,7 +222,14 @@ export function collect(roles: ComponentRoles): Measured[] {
       return [{ name: `${el.tagName.toLowerCase()}${cls}`, rect: rect(el.getBoundingClientRect()), radius }]
     })
     const model: Model = {
-      box: { outer, inner, radius: px(s.borderTopLeftRadius), padLeft: px(s.paddingLeft), padRight: px(s.paddingRight) },
+      box: {
+        outer,
+        inner,
+        radius: px(s.borderTopLeftRadius),
+        padLeft: px(s.paddingLeft),
+        padRight: px(s.paddingRight),
+        heightFrom: heightFrom(box, !!roles.box),
+      },
       heading,
       rows,
       texts: contentRects(box),

@@ -51,6 +51,29 @@ describe('relation rules', () => {
     expect(result(box({ box: { ...box().box, padLeft: 16, padRight: 12 } }), 'balanced')?.ok).toBe(false)
   })
 
+  // balanced, owner 2026-12-01: every box on a real screen is now checked. Top = bottom holds only for a box whose
+  // height comes from its content; a box that runs past its own edge (a negative space) is inside-parent's fault.
+  it('balanced compares top and bottom only when the height comes from the content; left = right always', () => {
+    const tall = box()
+    tall.box.inner.bottom += 200
+    tall.box.heightFrom = 'layout'
+    expect(result(tall, 'balanced')?.ok).toBe(true)
+    expect(result(tall, 'balanced')?.got).toContain('height set by layout')
+    const page = box()
+    page.box.inner.bottom += 200
+    page.box.heightFrom = 'page'
+    expect(result(page, 'balanced')?.ok).toBe(true)
+    const sides = box({ box: { ...box().box, padLeft: 16, padRight: 12, heightFrom: 'layout' } })
+    expect(result(sides, 'balanced')?.ok).toBe(false)
+  })
+
+  it('balanced does not fault a negative space: the text runs past the box', () => {
+    const over = box()
+    over.box.inner.bottom = over.texts[over.texts.length - 1].bottom - 15
+    expect(result(over, 'balanced')?.ok).toBe(true)
+    expect(result(over, 'balanced')?.got).toContain('past the box')
+  })
+
   it('concentric passes a corner part of radius box − inset and fails one larger than that', () => {
     const near = (radius: number) => box({ rounded: [{ name: 'fill', rect: rect(4, 4, 40, 296), radius }] })
     expect(result(near(8), 'concentric')?.ok).toBe(true)
