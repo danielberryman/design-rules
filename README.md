@@ -104,8 +104,12 @@ Rules that check a built page against its drawing, the way a design tool links a
 | `match/place` | fail | A part keeps its place against its holder (inside) and against its neighbours (above, below, left of, right of). |
 | `match/edge` | fail | Two stacked parts that share a left edge in the drawing share it on the page. |
 | `match/width` | fail | Of two parts side by side, the wider one in the drawing is the wider one on the page. |
-| `match/side` | fail | A part keeps its side inside its holder: the left, the right, or the middle. |
+| `match/side` | fail | A part keeps its side inside its holder: the left or the right. |
 | `match/pad` | fail | A holder keeps the order of its paddings: top against left, left against right, top against bottom. |
+
+A drawing is rough, so an order fact (`match/width`, `match/side`, `match/pad`) is read from it only when its difference is clear: the larger value is at least `band` larger than the smaller (default `0.25`, 25%) and more than 1 px apart. A smaller difference is no fact, and the page is not checked for it. Two values drawn within 1 px of each other are an equal fact (drawn equal on purpose), and the page must keep them equal. Side compares the distances from the part's middle to the two edges of its holder, so a wide part with a small margin on one side has no side. On the page, two values within 1 px are equal.
+
+A drawing is checked only at the widths it was drawn for: `widths` in `match` (default `[1440]`). At any other page width the family checks nothing, and the report says so once: `SKIP Main.tagged.dc.html match: not drawn at 390 (drawn at 1440, 1000)`. A SKIP is never a failure.
 
 A fact that follows from a broken place is not checked again, so a part that moved is one line:
 `FAIL <page> Main.tagged.dc.html match/place: ListCard below PageHead in drawing, right of it on page [default @390]`.
@@ -113,6 +117,7 @@ A fact that follows from a broken place is not checked again, so a part that mov
 ```ts
 match: {
   drawing: 'screens/Main.dc.html',
+  widths: [1440, 1000],
   parts: { ListCard: { page: '.stationkit-listcard' }, PromiseLine: { drawing: '.prow', page: '.stationkit-promise-line' } },
 }
 ```

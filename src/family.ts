@@ -9,6 +9,9 @@ export interface Checked {
   /** True when this is one measured box (it counts in the report's boxes). */
   box?: boolean
   findings: readonly Finding[]
+  /** Set when the family did not check here, and why (such as a width its drawing was not drawn for). The report says
+   *  each reason once, as a SKIP line before the summary: never a failure. */
+  skipped?: string
 }
 
 export interface Family<Roles> {

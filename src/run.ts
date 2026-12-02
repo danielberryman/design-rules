@@ -161,12 +161,14 @@ export interface Report {
   failures: Failure[]
   /** Broken warning-level rules: printed as WARN, never a failure. */
   warnings: Failure[]
+  /** Why a family did not check somewhere, each reason once (`<where> <family>: <why>`). Never a failure. */
+  skipped?: string[]
 }
 
 export async function run(cfg: Config): Promise<Report> {
   const list = await targets(cfg)
   const variants: Variant[] = cfg.variants?.length ? cfg.variants : [{ name: 'default' }]
-  const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [], warnings: [] }
+  const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [], warnings: [], skipped: [] }
   const known = new Set(FAMILIES.flatMap((f) => [f.key, ...f.ids]))
   /** A rule's level: its own id in the table, then its family's key, then the rule's own level. */
   const levelOf = (f: Family<unknown>, id: string, own?: Level): Level => cfg.rules?.[id] ?? cfg.rules?.[f.key] ?? own ?? 'fail'
@@ -248,6 +250,10 @@ export async function run(cfg: Config): Promise<Report> {
                 if (f.firstWidthOnly && w !== widths[0]) continue
                 const roles = cfg[f.key as keyof Config] ?? f.defaults
                 for (const c of await measure(() => f.check(page, roles))) {
+                  if (c.skipped !== undefined) {
+                    const why = `${c.where} ${f.key}: ${c.skipped}`
+                    if (!report.skipped!.includes(why)) report.skipped!.push(why)
+                  }
                   if (c.box) report.boxes++
                   add(f, c.where, c.findings)
                 }
@@ -284,6 +290,7 @@ export function format(r: Report): string {
     ...r.errors.map((e) => `ERROR ${e}`),
     ...grouped(r.failures),
     ...grouped(r.warnings ?? [], 'WARN'),
+    ...(r.skipped ?? []).map((s) => `SKIP ${s}`),
   ]
   lines.push(`design-rules: ${r.pages} pages, ${r.boxes} boxes, ${r.checks} checks, ${r.failures.length} fail${r.warnings?.length ? `, ${r.warnings.length} warn` : ''}${r.errors.length ? `, ${r.errors.length} did not open` : ''}`)
   return lines.join('\n')

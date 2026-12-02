@@ -32,6 +32,13 @@ export interface MatchRoles {
   part?: string
   /** Part level: the page width the drawing opens at. Left out: the built page's width. */
   drawingWidth?: number
+  /** The page widths the drawing was drawn for. At any other width the family checks nothing and the report says so
+   *  once (SKIP), never as a failure. Left out: [1440], the drawing's own width when it is loaded at 1440 (desktop). */
+  widths?: number[]
+  /** How clear a difference in the drawing must be before it is a fact: the larger value at least this much larger
+   *  than the smaller (0.25 = 25%), and more than TOL apart. A smaller difference is "no fact" and is not checked: a
+   *  drawing is rough. Default 0.25. */
+  band?: number
   /** Load the drawing's requests to its own origin only (no web fonts or outside scripts), so every run measures the
    *  same page. Default true. */
   offline?: boolean
@@ -57,6 +64,15 @@ const SAYS: Record<(typeof IDS)[number], string> = {
 }
 
 const cmp = (a: number, b: number): Cmp => (Math.abs(a - b) <= TOL ? '=' : a < b ? '<' : '>')
+export const BAND = 0.25
+/** The drawing's side of an order fact: '=' when drawn equal (within TOL), '<' or '>' only when the difference is
+ *  clear, else null (no fact). A drawn equal is on purpose; a small difference is the roughness of a drawing. */
+const clear = (a: number, b: number, band: number): Cmp | null => {
+  const lo = Math.min(a, b)
+  const hi = Math.max(a, b)
+  if (hi - lo <= TOL) return '='
+  return hi >= lo * (1 + band) ? (a < b ? '<' : '>') : null
+}
 const within = (a: Rect, b: Rect) =>
   a.left >= b.left - TOL && a.right <= b.right + TOL && a.top >= b.top - TOL && a.bottom <= b.bottom + TOL
 const area = (r: Rect) => (r.right - r.left) * (r.bottom - r.top)
@@ -93,9 +109,16 @@ function holders(s: Shape, names: readonly string[]): Map<string, string | null>
   return out
 }
 
-const sideOf = (a: Rect, b: Rect) => {
-  const c = cmp(a.left - b.left, b.right - a.right)
-  return c === '=' ? 'middle' : c === '<' ? 'left' : 'right'
+const sideWord = (c: Cmp) => (c === '=' ? 'middle' : c === '<' ? 'left' : 'right')
+/** The page's side: left, right or the middle (gaps within TOL). */
+const sideOf = (a: Rect, b: Rect) => sideWord(cmp(a.left - b.left, b.right - a.right))
+/** The drawing's side: left or right only when the part's middle is clearly nearer one edge of its holder (its
+ *  distances to the two edges differ clearly); else no fact. Measured from the middle, not the gaps, so a wide part with
+ *  a small margin on one side (8 px against 0) says nothing. On the page the same distances differ by the gaps. */
+const drawnSide = (a: Rect, b: Rect, band: number) => {
+  const mid = (a.left + a.right) / 2
+  const c = clear(mid - b.left, b.right - mid, band)
+  return c && sideWord(c)
 }
 
 /** A holder's paddings: from its own box to the union of the boxes of the parts it holds. */
@@ -114,7 +137,8 @@ const PAD_PAIRS = [
 
 /** Every fact the drawing holds, each checked on the page. Facts that follow from a broken fact are not checked again:
  *  a part that moved is one failure, not one per part inside it. */
-export function compare(drawing: Shape, page: Shape): Finding[] {
+export function compare(drawing: Shape, page: Shape, opts: { band?: number } = {}): Finding[] {
+  const band = opts.band ?? BAND
   const out: Finding[] = []
   const add = (id: (typeof IDS)[number], ok: boolean, got: string) => out.push({ id, n: 'match', says: SAYS[id], ok, got })
   const count = (s: Shape, n: string) => s.parts[n]?.boxes.length ?? 0
@@ -182,9 +206,9 @@ export function compare(drawing: Shape, page: Shape): Finding[] {
       continue
     }
     if (p.want === 'inside') {
-      const ds = sideOf(p.da, p.db)
+      const ds = drawnSide(p.da, p.db, band)
       const ps = sideOf(p.pa, p.pb)
-      add('match/side', ds === ps, `${sub} sits ${sideSay(ds)} ${obj} in drawing, ${sideSay(ps)} it on page`)
+      if (ds) add('match/side', ds === ps, `${sub} sits ${sideSay(ds)} ${obj} in drawing, ${sideSay(ps)} it on page`)
     }
   }
   for (let i = 0; i < shownNames.length; i++) {
@@ -200,9 +224,9 @@ export function compare(drawing: Shape, page: Shape): Finding[] {
       }
       if (p.want === 'left of' || p.want === 'right of') {
         const word = (c: Cmp) => (c === '=' ? 'as wide as' : c === '<' ? 'narrower than' : 'wider than')
-        const dw = cmp(width(p.da), width(p.db))
+        const dw = clear(width(p.da), width(p.db), band)
         const pw = cmp(width(p.pa), width(p.pb))
-        add('match/width', dw === pw, `${sub} ${word(dw)} ${obj} in drawing, ${word(pw)} it on page`)
+        if (dw) add('match/width', dw === pw, `${sub} ${word(dw)} ${obj} in drawing, ${word(pw)} it on page`)
       }
     }
   }
@@ -220,9 +244,9 @@ export function compare(drawing: Shape, page: Shape): Finding[] {
     const dp = pads(dh, inDrawing)
     const pp = pads(ph, onPage)
     for (const [x, y] of PAD_PAIRS) {
-      const dc = cmp(dp[x], dp[y])
+      const dc = clear(dp[x], dp[y], band)
       const pc = cmp(pp[x], pp[y])
-      add('match/pad', dc === pc, `${h} pads ${x} ${dc} ${y} in drawing, ${x} ${pc} ${y} on page`)
+      if (dc) add('match/pad', dc === pc, `${h} pads ${x} ${dc} ${y} in drawing, ${x} ${pc} ${y} on page`)
     }
   }
   return out
@@ -294,6 +318,8 @@ export const matchRules: Family<MatchRoles> = {
     const url = drawingUrl(roles.drawing)
     const label = (url.split('/').pop() ?? url).split('?')[0] + (roles.part ? ` ${roles.part}` : '')
     const pageWidth = page.viewportSize()?.width ?? 1024
+    const drawn = roles.widths?.length ? roles.widths : [1440]
+    if (!drawn.includes(pageWidth)) return [{ where: label, findings: [], skipped: `not drawn at ${pageWidth} (drawn at ${drawn.join(', ')})` }]
     const drawing = await openDrawing(page, url, roles.part ? (roles.drawingWidth ?? pageWidth) : pageWidth, roles.offline ?? true)
     try {
       // The parts: the config's map, then every data-part name the drawing carries.
@@ -305,12 +331,12 @@ export const matchRules: Family<MatchRoles> = {
         parts: names.map((name) => ({ name, sel: sel(name, side) })),
         scope: roles.part ? sel(roles.part, side) : null,
       })
-      const drawn = await drawing.evaluate(measure, ask('drawing'))
+      const shape = await drawing.evaluate(measure, ask('drawing'))
 
       // Part level: resize the built page until its part is as wide as the drawn part (the page's own margins kept).
       let built: Shape
       if (roles.part) {
-        const want = drawn.parts[roles.part]?.boxes[0]
+        const want = shape.parts[roles.part]?.boxes[0]
         const before = page.viewportSize() ?? { width: pageWidth, height: 800 }
         try {
           if (want) {
@@ -329,7 +355,7 @@ export const matchRules: Family<MatchRoles> = {
           await settle(page)
         }
       } else built = await page.evaluate(measure, ask('page'))
-      return [{ where: label, findings: compare(drawn, built) }]
+      return [{ where: label, findings: compare(shape, built, { band: roles.band }) }]
     } finally {
       await drawing.close()
     }
