@@ -42,6 +42,8 @@ export interface Model {
   texts: Rect[]
   /** Every part inside the box with a corner and a fill or an edge. */
   rounded: Rounded[]
+  /** Parts drawn past the box's edge, by how much, and the box that holds them. Left out: not measured. */
+  outside?: { part: string; holder: string; by: number }[]
 }
 
 export interface Result {
@@ -52,8 +54,8 @@ export interface Result {
 
 export interface Rule {
   id: string
-  /** The rule's number in the research report's starter set. */
-  n: number
+  /** The rule's number in the research report's starter set, or where it came from. */
+  n: number | string
   says: string
   /** null when the story has nothing this rule checks. */
   test: (m: Model) => Result | null
@@ -184,6 +186,18 @@ export const RULES: readonly Rule[] = [
         if (Math.max(...xs) - Math.min(...xs) > TOL) bad.push(`${lines}-line text starts differ by ${r1(Math.max(...xs) - Math.min(...xs))}`)
       }
       return { ok: bad.length === 0, got: bad.length ? bad.join('; ') : `${m.rows.length} rows match` }
+    },
+  },
+  {
+    // Owner 2026-12-01: on a 390px phone a tab strip ran to 398px, out of its card.
+    id: 'inside-parent',
+    n: 'owner 2026-12-01',
+    says: 'No part sticks out past the box that holds it, unless the box or a part between scrolls or clips.',
+    test: (m) => {
+      if (!m.outside) return null
+      const bad = m.outside.filter((o) => o.by > TOL)
+      const list = bad.slice(0, 3).map((o) => `${o.part} ${r1(o.by)}px past ${o.holder}`).join('; ')
+      return { ok: bad.length === 0, got: bad.length ? `${list}${bad.length > 3 ? `; +${bad.length - 3} more` : ''}` : 'every part inside' }
     },
   },
 ]

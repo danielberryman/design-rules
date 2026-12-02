@@ -6,7 +6,8 @@ import type { Family } from './family.ts'
 /** Where a project's component is on a page: CSS selectors. heading and row are found inside the box. */
 export interface ComponentRoles {
   name: string
-  box: string
+  /** Left out: every box a person sees (see collect), each named by its tag and first class. */
+  box?: string
   heading?: string
   row?: string
 }
@@ -119,8 +120,57 @@ export function collect(roles: ComponentRoles): Measured[] {
     return [...loose.filter((r) => !partRects.some((p) => inside(r, p))), ...partRects]
   }
 
+  const nameOf = (el: Element) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}`
+  const clear = (c: string) => c === 'transparent' || /rgba?\(.*,\s*0\)$/.test(c) || /\/\s*0\)$/.test(c)
+  /** The default box, measured on the kit's stories at 390px: a part that holds other parts (one child element or
+   *  more) and draws its own surface. A surface is an edge on all four sides (a card, a panel), a shadow (a tab strip),
+   *  or a fill unlike the nearest fill behind it (a top bar). The first painted layer is the page itself, not a box on
+   *  it; a part with only words (a button, a tag, an input) and a one-sided rule (a divider row) are not boxes. */
+  const surface = (el: Element) => {
+    if (el.children.length === 0) return false
+    const s = getComputedStyle(el)
+    const edge = ['top', 'right', 'bottom', 'left'].every((k) => px(s.getPropertyValue(`border-${k}-width`)) > 0 && !/none|hidden/.test(s.getPropertyValue(`border-${k}-style`)) && !clear(s.getPropertyValue(`border-${k}-color`)))
+    if (edge || s.boxShadow !== 'none') return true
+    if (clear(s.backgroundColor)) return false
+    for (let e = el.parentElement; e; e = e.parentElement) {
+      const behind = getComputedStyle(e).backgroundColor
+      if (!clear(behind)) return behind !== s.backgroundColor
+    }
+    return false
+  }
+  /** Parts drawn past the box's edge (beyond TOL, 1px), the outermost one on each path. A part out of flow (a menu,
+   *  a badge) is placed on purpose; a box or a part between that scrolls or clips on that axis holds what it cuts. */
+  const outsideOf = (box: Element) => {
+    const o = box.getBoundingClientRect()
+    const out: { part: string; holder: string; by: number }[] = []
+    const clips = (s: CSSStyleDeclaration) => [s.overflowX !== 'visible', s.overflowY !== 'visible']
+    const walk = (el: Element, cx: boolean, cy: boolean) => {
+      for (const c of el.children) {
+        const s = getComputedStyle(c)
+        if (s.display === 'none' || /absolute|fixed/.test(s.position)) continue
+        const r = c.getBoundingClientRect()
+        if (r.width > 0 && r.height > 0 && s.visibility !== 'hidden') {
+          const by = Math.max(cx ? 0 : Math.max(o.left - r.left, r.right - o.right), cy ? 0 : Math.max(o.top - r.top, r.bottom - o.bottom))
+          if (by > 1) {
+            out.push({ part: nameOf(c), holder: nameOf(box), by })
+            continue
+          }
+        }
+        const [x, y] = clips(s)
+        walk(c, cx || x, cy || y)
+      }
+    }
+    const [x, y] = clips(getComputedStyle(box))
+    walk(box, x, y)
+    return out
+  }
+
   // A Box is a drawn surface: one with no fill, border or image has no edges to balance.
-  const boxes = [...document.querySelectorAll<HTMLElement>(roles.box)].filter((b) => shown(b) && visibleFill(getComputedStyle(b)))
+  const found = roles.box
+    ? [...document.querySelectorAll<HTMLElement>(roles.box)].filter((b) => visibleFill(getComputedStyle(b)))
+    : [...document.body.querySelectorAll<HTMLElement>('*')].filter(surface)
+  const boxes = found.filter(shown)
+  const count = new Map<string, number>()
   return boxes.map((box, i) => {
     const s = getComputedStyle(box)
     const outer = rect(box.getBoundingClientRect())
@@ -153,17 +203,26 @@ export function collect(roles: ComponentRoles): Measured[] {
       rows,
       texts: contentRects(box),
       rounded,
+      outside: outsideOf(box),
     }
-    return { where: `${roles.name} #${i + 1}`, model }
+    const n = roles.box ? roles.name : nameOf(box)
+    count.set(n, (count.get(n) ?? 0) + 1)
+    return { where: `${n} #${roles.box ? i + 1 : count.get(n)}`, model }
   })
 }
+
+/** With no box selector, collect finds every box a person sees. */
+const DEFAULT_BOXES: ComponentRoles[] = [{ name: 'Box' }]
 
 /** The component rules: each box the roles find, measured in the page and checked against the relation rules. */
 export const componentRules: Family<ComponentRoles[]> = {
   key: 'components',
   ids: RULES.map((r) => r.id),
-  async check(page, list) {
+  defaults: DEFAULT_BOXES,
+  async check(page, given) {
     const out = []
+    // An empty list is no roles: the default boxes, so the rules never sit unused.
+    const list = given.length ? given : DEFAULT_BOXES
     for (const roles of list) for (const m of await page.evaluate(collect, roles)) out.push({ where: m.where, box: true, findings: check(m.model) })
     return out
   },

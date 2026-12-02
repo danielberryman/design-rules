@@ -2,7 +2,9 @@
 
 Check a drawn web page against rules about how its sizes relate, not about the sizes themselves.
 
-A rule such as "the space under a heading is smaller than the box padding" holds in every theme and every scale, so one set of rules covers them all. The tool opens each page in a real browser (Playwright Chromium), measures each Box you name, and prints only what fails.
+A rule such as "the space under a heading is smaller than the box padding" holds in every theme and every scale, so one set of rules covers them all. The tool opens each page in a real browser (Playwright Chromium), measures each Box, and prints only what fails.
+
+Every rule family runs by default, with its own default roles. A config key (`components`, `page`, `screen`, `axe`) only gives a family other roles. Only the rules table (below) turns rules off, so no rule sits unused without the config saying so.
 
 ```
 FAIL kit-listcard--default ListCard #1 balanced: top 16.7, bottom 20, left 14, right 14 [light current, dark current]
@@ -13,6 +15,10 @@ Failures that differ only by variant share one line. A clean run prints one summ
 
 ## Rules
 
+### Component rules (`components` in the config)
+
+Each Box you name, or, with no `components` (or an empty list), every box a person sees. The default box is a part that holds other parts (one child element or more) and draws its own surface: an edge on all four sides (a card, a panel), a shadow (a tab strip), or a fill unlike the nearest fill behind it (a top bar). The first painted layer is the page itself, not a box on it. A part with only words (a button, a tag, an input) and a one-sided rule (a divider row) are not boxes. This definition comes from measuring the kit's stories at 390px. A default box is named by its tag and first class, such as `div.stationkit-panel #2`.
+
 | Id | Rule |
 |---|---|
 | `heading-close` | The heading sits closer to its rows than to the top of the Box. |
@@ -21,8 +27,11 @@ Failures that differ only by variant share one line. A clean run prints one summ
 | `concentric` | A part near a corner has corner = max(4, Box corner − inset), never more than the Box corner. |
 | `left-edges` | The heading lines up with the row text, and no two text edges miss by 1–3px. |
 | `rows-same` | Rows with the same line count have the same height and the same text start. |
+| `inside-parent` | No part sticks out past the Box that holds it by more than 1px. A Box, or a part between, that scrolls or clips (`overflow` not `visible`) on that axis holds what it cuts; a part out of flow (absolute or fixed: a menu, a badge) is skipped. The line names the part and the Box: `button.tab 23px past div.card`. |
 
 ### Page rules (`page` in the config)
+
+Default `buttons`: `button, [role=button], input[type=button], input[type=submit], input[type=reset]`, with no primary and no quiet buttons.
 
 | Id | Rule |
 |---|---|
@@ -39,7 +48,7 @@ From hub's research report "Page layout rules and patterns", starter set ranks 1
 | `focus-hidden` | fail | No fixed or sticky part fully hides the focused control (WCAG 2.4.11). Focus moves to each control in tab order, forward then back. |
 | `landmarks` | fail | One `main`; banner, main, complementary and contentinfo are not inside each other; a repeated landmark has a unique name. Reads real ARIA roles only. |
 | `gap-chain` | fail | The gap between sibling sections is at least 1.33× the largest gap between the blocks inside them. |
-| `section-heading` | fail | A section heading is closer to its own content than to the section above. |
+| `section-heading` | fail | A heading in main is closer to the block that follows it than to the block directly above it: a section, a meta row, any block. A heading first in its block takes the block's own neighbour, up to main or a part drawn as a box. A neighbour beside the heading skips it. |
 | `screen-title` | fail | One `h1`, at the top and the leading edge of main. |
 | `line-length` | fail | Prose blocks of 3+ lines keep 80 characters a line or fewer, from the block's own font (canvas `measureText`, not `1ch`); prose is not justified. |
 | `heading-steps` | fail | Heading size never grows at a deeper level; each step is 1.08× or bolder. |
@@ -53,7 +62,7 @@ Space to text is measured from the top of the capitals to the baseline, the same
 
 ### axe rules (`axe` in the config)
 
-The WCAG rules that axe-core decides with no person to judge. Each prints as `axe/<id>` with the parts that break it. `axe: {}` runs them all; `axe: { rules: ['button-name'] }` runs some. They run once per variant, at the first width only.
+The WCAG rules that axe-core decides with no person to judge. Each prints as `axe/<id>` with the parts that break it. Left out or `axe: {}`, they all run; `axe: { rules: ['button-name'] }` runs some. They run once per variant, at the first width only.
 
 | Rule | WCAG | Says |
 |---|---|---|
@@ -74,12 +83,19 @@ One config file is one rule set. Its `rules` table sets each rule by id to `fail
 rules: { 'heading-skip': 'fail', 'axe/target-size': 'warn', concentric: 'off' }
 ```
 
-A rule left out keeps its own level. `warn` prints `WARN` and does not fail the run. `off` does not check the rule, and it does not count in the checks. An id that no rule has stops the run before any page opens, so a typo never turns a rule off. Keep two config files for two rule sets, such as a strict set and a trial set.
+A family's config key in the table sets the level of each rule in that family, and a rule's own id wins:
+
+```ts
+rules: { axe: 'off' }                          // the axe family does not run
+rules: { page: 'warn', 'page-edge': 'fail' }   // page rules warn, except page-edge
+```
+
+A family whose rules are all off is not measured at all. A rule left out keeps its own level. `warn` prints `WARN` and does not fail the run. `off` does not check the rule, and it does not count in the checks. An id that no rule has stops the run before any page opens, so a typo never turns a rule off. Keep two config files for two rule sets, such as a strict set and a trial set.
 
 ### Adding rules
 
-Each rule family is one module that exports a `Family` (`src/family.ts`): a config key and one `check(page, roles)`
-that measures the page and returns findings. Add the family to `FAMILIES` in `run.ts` and its key to `Config`. `run`
+Each rule family is one module that exports a `Family` (`src/family.ts`): a config key, its default roles, and one
+`check(page, roles)` that measures the page and returns findings. Add the family to `FAMILIES` in `run.ts` and its key to `Config`. `run`
 never learns how a family measures.
 
 ## Use
@@ -112,7 +128,7 @@ design-rules design-rules.config.ts
 design-rules design-rules.config.ts --only listcard   # only pages whose id or URL holds this text
 ```
 
-Optional config fields: `concurrency` (pages open at once, default 4), `width` (page width, default 1024), `widths` (several widths in turn), `page` and `screen` (the rule sets above), and `login`.
+Optional config fields: `concurrency` (pages open at once, default 4), `width` (page width, default 1024), `widths` (several widths in turn), `components`, `page`, `screen` and `axe` (roles for the rule families above), `rules`, and `login`.
 
 `login: { url, password }` POSTs `{ password }` as JSON to the URL in the browser context before any page loads, so the session cookie goes with each page. Take the password from the environment (`process.env.HUB_PASSWORD`); the run never prints it.
 
