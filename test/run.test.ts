@@ -110,7 +110,7 @@ describe('the interface', () => {
     expect(Object.keys(await import('../src/index.ts')).sort()).toEqual(['format', 'run'])
   })
   it('runs one family per config key, each named by its key', () => {
-    expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe'])
+    expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe', 'words'])
   })
 })
 
@@ -151,6 +151,24 @@ describe('run: the rules table', () => {
 
   it('knows the ids of every family, axe included', async () => {
     const r = await run({ pages: { urls: [] }, components: [], rules: { 'axe/color-contrast': 'warn', concentric: 'off', 'page-edge': 'warn' } })
+    expect(r.errors).toEqual([])
+  })
+})
+
+// Words rules through run: the words key turns them on and carries the avoid list; the rules table knows their ids.
+describe('run: words rules', () => {
+  const raw = page('<main><h1>Move</h1><p class="due">share-piece:4cf1848f-45d0-4729-aaff-d44254d53eae is due</p><p>Open the Inbox</p></main>')
+  it('runs the words rules with the words key and reports the raw id and the avoided word', async () => {
+    const r = await run({ pages: { urls: [raw] }, components: [], words: { avoid: [{ word: 'inbox', use: 'Waits on me' }] } })
+    expect(r.failures.map((f) => f.finding.id).sort()).toEqual(['avoid-word', 'raw-id'])
+    expect(r.failures.every((f) => f.where === 'words')).toBe(true)
+  })
+  it('does not run the words rules without the words key', async () => {
+    const r = await run({ pages: { urls: [raw] }, components: [] })
+    expect(r.checks).toBe(0)
+  })
+  it('knows the words ids in the rules table', async () => {
+    const r = await run({ pages: { urls: [] }, components: [], rules: { 'raw-slug': 'fail', 'empty-mark': 'off' } })
     expect(r.errors).toEqual([])
   })
 })
