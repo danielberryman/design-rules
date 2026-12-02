@@ -49,7 +49,7 @@ From hub's research report "Page layout rules and patterns", starter set ranks 1
 | `landmarks` | fail | One `main`; banner, main, complementary and contentinfo are not inside each other; a repeated landmark has a unique name. Reads real ARIA roles only. |
 | `gap-chain` | fail | The gap between sibling sections is at least 1.33× the largest gap between the blocks inside them. |
 | `section-heading` | fail | A heading in main is closer to the block that follows it than to the block directly above it: a section, a meta row, any block. A heading first in its block takes the block's own neighbour, up to main or a part drawn as a box. A neighbour beside the heading skips it. |
-| `screen-title` | fail | One `h1`, at the top and the leading edge of main. |
+| `screen-title` | fail | One `h1`, at the top and the leading edge of main. A back link or button may lead the title row; then the row starts at the edge. |
 | `line-length` | fail | Prose blocks of 3+ lines keep 80 characters a line or fewer, from the block's own font (canvas `measureText`, not `1ch`); prose is not justified. |
 | `heading-steps` | fail | Heading size never grows at a deeper level; each step is 1.08× or bolder. |
 | `left-edges-screen` | fail | Blocks in one column (of main or of a section) start their first text or control on one left edge. Lists, navs and centred blocks are skipped. |

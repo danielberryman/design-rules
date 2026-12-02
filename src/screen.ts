@@ -239,7 +239,13 @@ export function collectScreen(given: ScreenRoles): ScreenModel {
     const others = blocks(main).filter((b) => !b.contains(h1) && !b.matches('nav, [role=navigation]'))
     const higher = others.find((b) => rectOf(b).top < rh.top - 1)
     title.above = higher ? nameOf(higher) : null
-    title.left = firstLeft(h1)
+    // A back control may lead the title's row (owner 2026-12-02): the row's start is the title's edge.
+    const lead = Array.from(main.querySelectorAll('a[href], button, [role=button], [role=link]')).filter((c) => {
+      if (!shown(c) || !(c.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
+      const rc = rectOf(c)
+      return rc.right <= rh.left + 1 && rc.bottom > rh.top && rc.top < rh.bottom
+    })
+    title.left = lead.length ? Math.min(...lead.map((c) => rectOf(c).left)) : firstLeft(h1)
     const lefts = others.filter((b) => !b.matches('ul, ol, dl, blockquote')).map(firstLeft).filter((x): x is number => x !== null)
     title.edge = lefts.length ? Math.min(...lefts) : null
   }
@@ -433,7 +439,7 @@ export const SCREEN_RULES: readonly ScreenRule[] = [
   {
     id: 'screen-title',
     n: 7,
-    says: 'One screen title (h1), at the top and the leading edge of main.',
+    says: 'One screen title (h1), at the top and the leading edge of main. A back control may lead its row.',
     test: (m) => {
       if (!m.main) return null
       const t = m.title

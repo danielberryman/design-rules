@@ -198,6 +198,17 @@ describe('screen-title: one h1, at the top and leading edge of main', () => {
     expect(f?.ok).toBe(false)
     expect(f?.got).toContain('left')
   })
+  const backRow = (inset: string) =>
+    `<main><div style="display:flex;gap:12px;align-items:center;margin-left:${inset}"><a href="/">Back</a><h1>Move</h1></div><p>Pack the books.</p></main>`
+  it('passes a back control before the h1 in its row; the row starts at the edge', async () => {
+    const f = await rule(backRow('0'), 'screen-title')
+    expect(f?.got).toBe('one h1, top left')
+  })
+  it('fails a back-control row set in from the edge of the text below it', async () => {
+    const f = await rule(backRow('24px'), 'screen-title')
+    expect(f?.ok).toBe(false)
+    expect(f?.got).toContain('left')
+  })
 })
 
 describe('line-length: prose keeps 80 characters a line or fewer, and is not justified', () => {
