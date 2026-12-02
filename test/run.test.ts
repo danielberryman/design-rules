@@ -216,3 +216,35 @@ describe('run: words rules', () => {
     expect(r.errors).toEqual([])
   })
 })
+
+// prepare: a lane checks its own branch with no server. The hook gets the browser context before any page loads, so
+// routes it adds answer the pages (hub's match:branch answers from dist/ and the sample book).
+describe('run: prepare hook', () => {
+  it('runs prepare before the first page load, and its routes answer the page', { timeout: 60_000 }, async () => {
+    const seen: string[] = []
+    const r = await run({
+      pages: { urls: ['http://127.0.0.1:59999/page/one'] },
+      prepare: async (context) => {
+        seen.push('prepare')
+        await context.route('http://127.0.0.1:59999/**', (route) => {
+          seen.push(`route ${new URL(route.request().url()).pathname}`)
+          return route.fulfill({ contentType: 'text/html', body: '<!doctype html><body><main><h1>Plan the move</h1></main></body>' })
+        })
+      },
+      components: [],
+      rules: { axe: 'off' },
+    })
+    expect(r.errors).toEqual([])
+    expect(seen[0]).toBe('prepare')
+    expect(seen).toContain('route /page/one')
+  })
+})
+
+// 2026-12-02: a page whose load failed (Chromium shows chrome-error://) hung the run for good: page.close() never returned.
+describe('run: a page that never opens', () => {
+  it('ends the run with the page named as not opened', { timeout: 15_000 }, async () => {
+    const r = await run({ pages: { urls: ['http://127.0.0.1:9/never'] }, components: [], rules: { axe: 'off' } })
+    expect(r.errors).toHaveLength(1)
+    expect(r.errors[0]).toContain('http://127.0.0.1:9/never')
+  })
+})

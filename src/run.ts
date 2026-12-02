@@ -1,6 +1,6 @@
 // run: opens each page in each variant, measures each component the config names, and checks the relations.
 // It prints only what fails, one line each, so a session that reads the output spends few tokens.
-import { chromium, type Page } from 'playwright'
+import { chromium, type BrowserContext, type Page } from 'playwright'
 import { componentRules, type ComponentRoles } from './collect.ts'
 import type { Finding } from './relations.ts'
 import { pageRules, type PageRoles } from './page.ts'
@@ -55,6 +55,9 @@ export interface Config {
   /** Log in before pages load: POST { password } to url in the browser context, so its cookie goes with each page.
    *  Take the password from the environment; the run never prints it. */
   login?: { url: string; password: string }
+  /** Set up the browser context once, before login and before any page loads: such as routes that answer every
+   *  request, so a branch is checked with no server (hub's match:branch). With prepare, login may be left out. */
+  prepare?: (context: BrowserContext) => Promise<void>
   /** Pages open at once. */
   concurrency?: number
   /** CSS width of the page. */
@@ -179,6 +182,7 @@ export async function run(cfg: Config): Promise<Report> {
   try {
     const widths = cfg.widths?.length ? cfg.widths : [cfg.width ?? 1024]
     const context = await browser.newContext({ viewport: { width: widths[0], height: 800 } })
+    if (cfg.prepare) await cfg.prepare(context)
     if (cfg.login) {
       let status = 0
       try {
@@ -265,7 +269,8 @@ export async function run(cfg: Config): Promise<Report> {
           }
         }
       }
-      await page.close()
+      // No page.close(): it never returns after a load that failed (Chromium shows chrome-error://, 2026-12-02);
+      // browser.close() below closes every page.
     }
     await Promise.all(Array.from({ length: Math.min(cfg.concurrency ?? 4, list.length) }, worker))
   } finally {
