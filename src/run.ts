@@ -6,12 +6,13 @@ import type { Finding } from './relations.ts'
 import { pageRules, type PageRoles } from './page.ts'
 import { screenRules, type ScreenRoles } from './screen.ts'
 import { axeRules } from './axe.ts'
+import { wordsRules, type WordsRoles } from './words.ts'
 import type { Family } from './family.ts'
 
 /** The rule families, in report order. Each runs when its config key is set; adding one is a line here and a key in
  *  Config, never a change to run. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each family takes its own roles type
-export const FAMILIES: readonly Family<any>[] = [componentRules, pageRules, screenRules, axeRules]
+export const FAMILIES: readonly Family<any>[] = [componentRules, pageRules, screenRules, axeRules, wordsRules]
 
 /** How a rule counts in this rule set: fail breaks the run, warn prints WARN, off does not check it. */
 export type Level = 'fail' | 'warn' | 'off'
@@ -38,6 +39,9 @@ export interface Config {
   /** The axe-core WCAG rules (label, button-name, color-contrast, target-size, ...); {} runs them all, rules picks
    *  some by axe id. They run once per variant, at the first width only. */
   axe?: { rules?: string[] }
+  /** The words rules (raw-id, raw-slug, repeat-neighbour, empty-mark, avoid-word) read the text the screen shows; {}
+   *  runs them all, avoid lists words the screen must not show. */
+  words?: WordsRoles
   /** The rule set: a level for each rule by id, such as { 'heading-skip': 'fail', 'axe/target-size': 'off' }. A rule
    *  left out keeps its own level. An id that no family has stops the run before any page opens. */
   rules?: Record<string, Level>
