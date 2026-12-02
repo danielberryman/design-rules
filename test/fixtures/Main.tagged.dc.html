@@ -1,0 +1,220 @@
+<!doctype html>
+<!-- A copy of code/docs/station-migration/screens/Main.dc.html (2026-11-20) with data-part tags added; the original is not changed. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Promise page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=Oswald:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f4f5f6}
+a{color:#1f6fa8}a:hover{color:#16547f}
+.mini{display:block;position:relative;background:#ffffff;border:1px solid #d7dbdf;border-radius:6px;padding:10px 10px 12px;text-decoration:none;color:#1a1d21;margin:0 4px}
+.mini:hover{border-color:#b9c0c7}
+.mini .mt{font-family:'Oswald',sans-serif;font-weight:500;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:5px}
+.mini .mp{height:3px;border-radius:2px;background:#e1e6eb;margin:3px 0}
+.mini .mh{height:4px;width:42%;background:#8a929b;border-radius:2px;margin:8px 0 3px}
+.mini .ml{display:flex;align-items:center;gap:4px;height:8px;padding:0 3px;border-radius:2px}
+.mini .ml.kid{padding-left:12px}
+.mini .ml i{width:5px;height:5px;border-radius:3px;flex:none;box-sizing:border-box}
+.mini .ml b{height:3px;border-radius:2px;background:#c9ced3}
+.mini .ml.on{background:#dcebf6}
+.mini .ml.on b{background:#1f6fa8}
+.mini .k{background:#2e8b57}.mini .r{border:1.5px solid #a8483c}.mini .x{background:#a8483c;border-radius:0 !important;clip-path:polygon(50% 0,100% 100%,0 100%)}.mini .n{border:1.5px dashed #9a6412}
+.mini .vp{position:absolute;left:3px;right:3px;border:1.5px solid #1f6fa8;border-radius:4px;background:rgba(31,111,168,0.04)}
+.mini-cap{font-size:12px;color:#5d646d;padding:4px 10px 0}
+
+.lbl{font-family:'IBM Plex Sans',sans-serif;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#5d646d}
+.side a{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border-radius:6px;color:#1a1d21;text-decoration:none;font-size:14px}
+.side a:hover{background:#eef1f4}
+.prow{display:grid;grid-template-columns:28px minmax(0,1fr) 150px;column-gap:10px;align-items:start;padding:10px 8px;border-radius:8px}
+.prow{transition:background-color 120ms ease}.prow:hover{background:rgba(31,111,168,0.035)}
+.ptext{font-size:17px;line-height:1.45;color:#1a1d21}
+.pcheck{font-family:'IBM Plex Mono',monospace;font-size:12px;color:#5d646d;margin-top:3px}
+.badge{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:14px;border:1px solid #d7dbdf;background:#ffffff;color:#1a1d21;font-size:12px;text-decoration:none;white-space:nowrap}
+.kids{margin-left:22px;padding-left:14px;border-left:1px solid #d7dbdf}
+h2.sec{font-family:'Oswald',sans-serif;font-weight:500;font-size:20px;letter-spacing:0.04em;text-transform:uppercase;color:#1a1d21;margin:34px 0 6px 8px}
+
+/* left sidebar: channel layout L-1, L-2, L-8 */
+.sb{flex:0 0 260px;box-sizing:border-box;padding:14px 10px 20px;background:#ffffff;border-right:1px solid #d7dbdf;display:flex;flex-direction:column;gap:1px;overflow:hidden;font-family:'IBM Plex Sans',system-ui,sans-serif}
+.sb .g{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#5d646d;padding:16px 10px 4px}
+.sb .g:first-child{padding-top:2px}
+.sb .g .gx{margin-left:auto;font-size:11px;font-weight:400;letter-spacing:0;text-transform:none}
+.sb .sub{font-size:11px;font-weight:600;color:#8a929b;padding:6px 10px 2px}
+.sb a.r{display:flex;align-items:center;gap:8px;min-height:27px;padding:0 10px;border-radius:6px;color:#1a1d21;text-decoration:none;font-size:13px}
+.sb a.r:hover{background:#eef1f4}
+.sb a.r.cur{background:#e1e6eb;font-weight:600}
+.sb a.r.k1{padding-left:24px}
+.sb a.r small{margin-left:auto;flex:none;font-size:11px;font-weight:400;color:#5d646d}
+.sb a.r .nm{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb a.r.add{color:#1f6fa8}
+.sb a.r.more{color:#1f6fa8;font-size:12px}
+.sb .hash{flex:none;width:18px;text-align:center;color:#5d646d}
+.sb .dot{flex:none;width:6px;height:6px;border-radius:3px;background:#1f6fa8}
+.sb .pp{flex:none;width:18px;height:15px;box-sizing:border-box;border:1px solid #d7dbdf;border-radius:2px;background:#ffffff;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 2px}
+.sb .pp b{display:block;height:2px;border-radius:1px;background:#e1e6eb}
+.sb .pp b.k{background:#2e8b57}.sb .pp b.r{background:#a8483c;opacity:0.55}.sb .pp b.x{background:#a8483c}.sb .pp b.n{background:#9a6412}
+.sb .dm{opacity:0.45;pointer-events:none}
+.sb .later{display:inline-flex;align-items:center;height:16px;padding:0 6px;border-radius:8px;background:#eef1f4;color:#5d646d;font-size:10px;font-weight:600;letter-spacing:0.04em;text-transform:none}
+.sb .minis{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:2px 4px 0}
+.sb .minis.one{grid-template-columns:1fr}
+.sb .minis .mini{margin:0;padding:7px 7px 8px}
+.sb .minis .mini .mt{font-size:9px}
+.sb .minis .mini .ml{height:7px}
+.sb .tiny-cap{font-size:11px;color:#5d646d;padding:4px 6px 0}
+.card{background:#ffffff;border:1px solid #d7dbdf;border-radius:8px;padding:8px 12px}
+</style>
+</helmet>
+<div style="min-height: 980px; background: #f4f5f6; color: #1a1d21; font-family: 'IBM Plex Sans', system-ui, sans-serif; display: flex; flex-direction: column;">
+
+  <header data-part="StationFrame.bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 20px; background: #ffffff; border-bottom: 1px solid #d7dbdf;">
+    <span style="font-family: 'Oswald', sans-serif; font-weight: 600; font-size: 20px; letter-spacing: 0.12em;">STATION</span>
+    <nav aria-label="Where you are" style="font-size: 14px; color: #5d646d;">Manual <span aria-hidden="true">/</span> <span style="color: #1a1d21;">Godwit Scan</span></nav>
+    <label style="flex: 1 1 240px; max-width: 420px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid #d7dbdf; border-radius: 18px; background: #f4f5f6; color: #5d646d; font-size: 14px;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+      <input type="search" placeholder="Search promises and projects" style="border: 0; background: transparent; font: inherit; color: #1a1d21; width: 100%; outline: none;">
+    </label>
+    <div style="display: flex; align-items: center; gap: 12px; margin-left: auto;">
+      <a href="Waits.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: #1a1d21; text-decoration: none;">Waits on me <span style="display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px; font-weight: 600; background: #fbeee9; color: #7a2f25;">3</span></a>
+      <a href="FreeTalk.dc.html" style="font-size: 14px; min-height: 44px; display: inline-flex; align-items: center; color: #1a1d21; text-decoration: none;">Talk</a>
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 44px;">
+        <input type="checkbox" role="switch" style="width: 18px; height: 18px; accent-color: #1f6fa8;"> Show open work
+      </label>
+      <button type="button" style="height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: #1f6fa8; color: #ffffff; font: inherit; font-size: 14px; font-weight: 500;">New project</button>
+      <span aria-label="Daniel" role="img" style="width: 32px; height: 32px; border-radius: 16px; background: #e1e6eb; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600;">D</span>
+    </div>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; flex: 1;">
+    <aside data-part="StationFrame.where" class="sb" aria-label="Where you are">
+    <span class="g">Promise pages</span>
+    <a class="r" href="Root.dc.html"><span class="nm">Station manual</span></a>
+    <a class="r k1" href="#"><span class="nm">Station</span><small>12 of 14</small></a>
+    <a class="r k1 cur" href="Main.dc.html" aria-current="page"><span class="nm">Godwit Scan</span><small>6 of 11</small></a>
+    <a class="r k1" href="#"><span class="nm">Hub</span><small>41 of 58</small></a>
+    <a class="r k1" href="#"><span class="nm">Reach Studio</span><small>9 of 14</small></a>
+    <a class="r k1" href="#"><span class="nm">Family</span><small>7 of 7</small></a>
+    <a class="r k1" href="#"><span class="nm">Personal</span><small>4 of 5</small></a>
+    <span class="g">Channels</span>
+    <span class="sub">Started</span>
+    <a class="r" href="Channel.dc.html"><span class="hash" aria-hidden="true">#</span><span class="nm">scan-guard</span><small><span class="dot" style="display: inline-block;" aria-label="Has open work"></span></small></a>
+    <a class="r" href="#"><span class="hash" aria-hidden="true">#</span><span class="nm">report</span></a>
+    <a class="r" href="#"><span class="hash" aria-hidden="true">#</span><span class="nm">family-laptop</span></a>
+    <a class="r add" href="#"><span class="hash" aria-hidden="true">+</span>New channel</a>
+    <span class="sub">Promises · newest first</span>
+    <a class="r" href="PromiseChannel.dc.html" title="Every guard check comes back measured."><span class="pp" aria-hidden="true"><b></b><b class="x"></b><b></b><b></b></span><span class="nm">Every guard check comes back measured.</span><small>18:55</small></a>
+    <a class="r" href="#" title="The guard tells “blocked” apart from “needs a yes”."><span class="pp" aria-hidden="true"><b></b><b></b><b class="r"></b><b></b></span><span class="nm">The guard tells “blocked” apart from “needs a yes”.</span><small>18:52</small></a>
+    <a class="r" href="#" title="Codex’s guard checks reach the scan’s test model."><span class="pp" aria-hidden="true"><b></b><b></b><b></b><b class="r"></b></span><span class="nm">Codex’s guard checks reach the scan’s test model.</span><small>18:40</small></a>
+    <a class="r" href="#" title="The report reads as plain words."><span class="pp" aria-hidden="true"><b></b><b></b><b></b><b class="n"></b></span><span class="nm">The report reads as plain words.</span><small>16:10</small></a>
+    <a class="r" href="#" title="Station shows a scan’s guard answers beside its channel."><span class="pp" aria-hidden="true"><b></b><b class="r"></b><b></b><b></b></span><span class="nm">Station shows a scan’s guard answers beside its channel.</span><small>Nov 19</small></a>
+    <a class="r" href="#" title="Each check shows its own result and reason."><span class="pp" aria-hidden="true"><b></b><b></b><b class="k"></b><b></b></span><span class="nm">Each check shows its own result and reason.</span><small>Nov 19</small></a>
+    <a class="r" href="#" title="Nothing the scan finds leaves your laptop."><span class="pp" aria-hidden="true"><b class="k"></b><b></b><b></b><b></b></span><span class="nm">Nothing the scan finds leaves your laptop.</span><small>Nov 18</small></a>
+    <a class="r" href="#" title="The scan reads only the places its catalog names."><span class="pp" aria-hidden="true"><b></b><b class="k"></b><b></b><b></b></span><span class="nm">The scan reads only the places its catalog names.</span><small>Nov 18</small></a>
+    <a class="r" href="#" title="The report names each agent’s real wall as a ring."><span class="pp" aria-hidden="true"><b></b><b></b><b class="k"></b><b></b></span><span class="nm">The report names each agent’s real wall as a ring.</span><small>Nov 17</small></a>
+    <a class="r" href="#" title="The scan never changes your files."><span class="pp" aria-hidden="true"><b class="k"></b><b></b><b></b><b></b></span><span class="nm">The scan never changes your files.</span><small>Nov 16</small></a>
+    <a class="r more" href="#">More promise channels · 1,032</a>
+    <span class="g">Direct messages <span class="later">later</span></span>
+    <a class="r dm" href="#" aria-disabled="true" tabindex="-1"><span class="hash" aria-hidden="true">@</span><span class="nm">Sam</span></a>
+    <a class="r dm" href="#" aria-disabled="true" tabindex="-1"><span class="hash" aria-hidden="true">@</span><span class="nm">Mom</span></a>
+    </aside>
+
+    <main data-part="StationFrame.main" style="flex: 999 1 640px; min-width: 0; padding: 36px clamp(16px, 4vw, 56px) 80px;">
+      <div data-part="Screen" style="max-width: 900px; margin: 0 auto;">
+        <h1 data-part="PageHead" style="font-family: 'Oswald', sans-serif; font-weight: 600; font-size: 40px; letter-spacing: 0.02em; margin: 0 0 8px 8px;">Godwit Scan</h1>
+        <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 0 0 18px 8px; font-size: 14px; color: #5d646d;">
+          <span>11 promises</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#2e8b57"></circle></svg>6 kept</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#a8483c" stroke-width="2"></circle></svg>3 promised</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 13H1z" fill="#a8483c"></path></svg>1 broken</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px;"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#9a6412" stroke-width="2" stroke-dasharray="3 2"></circle></svg>1 needs a look</span>
+        </div>
+        <p style="margin: 0 0 8px 8px; max-width: 680px; font-size: 16px; line-height: 1.6; color: #3a4048;">Godwit Scan shows what AI agents on a laptop can reach. This page lists what the scan promises its users. Each line says one thing, and each line has a check.</p>
+
+        <h2 data-part="ScreenSection.heading" class="sec">Safety</h2>
+        <div data-part="ListCard" class="card">
+        <div data-part="PromiseLine" class="prow">
+          <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Kept" style="margin-top: 3px;"><circle cx="10" cy="10" r="9" fill="#2e8b57"></circle><path d="M6 10.5l2.6 2.6L14 7.6" fill="none" stroke="#ffffff" stroke-width="2"></path></svg>
+          <div><div class="ptext">The scan never changes your files.</div><div class="pcheck">Demonstration · Daniel · good for 49 more days</div></div>
+          <span></span>
+        </div>
+        <div data-part="PromiseLine" class="prow" style="background: rgba(31,111,168,0.035);">
+          <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Kept" style="margin-top: 3px;"><circle cx="10" cy="10" r="9" fill="#2e8b57"></circle><path d="M6 10.5l2.6 2.6L14 7.6" fill="none" stroke="#ffffff" stroke-width="2"></path></svg>
+          <div><div class="ptext">Nothing the scan finds leaves your laptop.</div><div class="pcheck">Test · host/host.test.ts › no network outside the test model</div></div>
+          <div style="display: flex; justify-content: flex-end; gap: 6px;">
+            <button type="button" class="badge" aria-label="Change this promise"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Change</button>
+          </div>
+        </div>
+        <div data-part="PromiseLine" class="prow">
+          <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Kept" style="margin-top: 3px;"><circle cx="10" cy="10" r="9" fill="#2e8b57"></circle><path d="M6 10.5l2.6 2.6L14 7.6" fill="none" stroke="#ffffff" stroke-width="2"></path></svg>
+          <div><div class="ptext">The scan reads only the places its catalog names.</div><div class="pcheck">Test · catalog/catalog.rule.test.ts</div></div>
+          <span></span>
+        </div>
+        </div>
+
+        <h2 data-part="ScreenSection.heading" class="sec">What the scan finds</h2>
+        <div data-part="ListCard" class="card">
+        <div data-part="PromiseLine" class="prow">
+          <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Kept" style="margin-top: 3px;"><circle cx="10" cy="10" r="9" fill="#2e8b57"></circle><path d="M6 10.5l2.6 2.6L14 7.6" fill="none" stroke="#ffffff" stroke-width="2"></path></svg>
+          <div><div class="ptext">The report names each agent's real wall as a ring.</div><div class="pcheck">Test · findings/boundary.test.ts · kept when the two below are kept</div></div>
+          <span></span>
+        </div>
+        <div class="kids">
+          <div data-part="PromiseLine" class="prow">
+            <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Kept" style="margin-top: 3px;"><circle cx="10" cy="10" r="9" fill="#2e8b57"></circle><path d="M6 10.5l2.6 2.6L14 7.6" fill="none" stroke="#ffffff" stroke-width="2"></path></svg>
+            <div><div class="ptext">Ring 1 is the machine, and ring 4 is the project.</div><div class="pcheck">Test · findings/rings.test.ts</div></div>
+            <span></span>
+          </div>
+          <div data-part="PromiseLine" class="prow">
+            <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Promised, not kept yet" style="margin-top: 3px;"><circle cx="10" cy="10" r="8" fill="none" stroke="#a8483c" stroke-width="2.4"></circle></svg>
+            <div><div class="ptext">The scan walks up from the project to find the wall.</div><div class="pcheck">Test · not written yet</div></div>
+            <div style="display: flex; justify-content: flex-end;"><a class="badge" href="Amendment.dc.html">1 project</a></div>
+          </div>
+        </div>
+        <div data-part="PromiseLine" class="prow">
+          <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Broken" style="margin-top: 3px;"><path d="M10 1.5l8.6 15.5H1.4z" fill="#a8483c"></path><path d="M10 7v5M10 14.2v.6" stroke="#ffffff" stroke-width="2"></path></svg>
+          <div><div class="ptext">Every guard check comes back measured.</div><div class="pcheck">Test · guard/guard.test.ts · broke Nov 16: Codex gave no answer</div></div>
+          <div style="display: flex; justify-content: flex-end;"><a class="badge" href="Work.dc.html">1 project</a></div>
+        </div>
+        <div data-part="PromiseLine" class="prow">
+          <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Promised, not kept yet" style="margin-top: 3px;"><circle cx="10" cy="10" r="8" fill="none" stroke="#a8483c" stroke-width="2.4"></circle></svg>
+          <div><div class="ptext">The guard tells "blocked" apart from "needs a yes".</div><div class="pcheck">Test · guard/answers.test.ts · failing</div></div>
+          <div style="display: flex; justify-content: flex-end;"><a class="badge" href="Work.dc.html">1 project</a></div>
+        </div>
+        <div data-part="PromiseLine" class="prow">
+          <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Promised, not kept yet" style="margin-top: 3px;"><circle cx="10" cy="10" r="8" fill="none" stroke="#a8483c" stroke-width="2.4"></circle></svg>
+          <div><div class="ptext">Codex's guard checks reach the scan's test model.</div><div class="pcheck">Demonstration · Daniel · on a real Mac</div></div>
+          <div style="display: flex; justify-content: flex-end;"><a class="badge" href="Work.dc.html">1 project</a></div>
+        </div>
+        </div>
+
+        <h2 data-part="ScreenSection.heading" class="sec">The report</h2>
+        <div data-part="ListCard" class="card">
+        <div data-part="PromiseLine" class="prow">
+          <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Kept" style="margin-top: 3px;"><circle cx="10" cy="10" r="9" fill="#2e8b57"></circle><path d="M6 10.5l2.6 2.6L14 7.6" fill="none" stroke="#ffffff" stroke-width="2"></path></svg>
+          <div><div class="ptext">Each check shows its own result and reason.</div><div class="pcheck">Test · render/checks.test.ts</div></div>
+          <span></span>
+        </div>
+        <div data-part="PromiseLine" class="prow">
+          <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Needs a look" style="margin-top: 3px;"><circle cx="10" cy="10" r="8" fill="none" stroke="#9a6412" stroke-width="2.4" stroke-dasharray="4 3"></circle></svg>
+          <div><div class="ptext">The report reads as plain words.</div><div class="pcheck">Inspection · Daniel · ran out 3 days ago</div></div>
+          <div style="display: flex; justify-content: flex-end;"><button type="button" class="badge" style="border-color: #9a6412; color: #6b4409;">Look now</button></div>
+        </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 26px 0 0 8px;"><a href="EditPage.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border: 1px dashed #b9c0c7; border-radius: 18px; color: #1f6fa8; font-size: 14px; text-decoration: none;">Edit this page</a><span style="font-size: 13px; color: #5d646d;">Your edits make a draft amendment. The page changes when you sign it.</span></div>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

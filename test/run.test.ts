@@ -144,7 +144,7 @@ describe('the interface', () => {
     expect(Object.keys(await import('../src/index.ts')).sort()).toEqual(['format', 'run'])
   })
   it('runs one family per config key, each named by its key', () => {
-    expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe', 'words'])
+    expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe', 'words', 'match'])
   })
   it('gives each family default roles, so no family needs its key to run', () => {
     for (const f of FAMILIES) expect(f.defaults, f.key).toBeDefined()

@@ -4,7 +4,7 @@ Check a drawn web page against rules about how its sizes relate, not about the s
 
 A rule such as "the space under a heading is smaller than the box padding" holds in every theme and every scale, so one set of rules covers them all. The tool opens each page in a real browser (Playwright Chromium), measures each Box, and prints only what fails.
 
-Every rule family runs by default, with its own default roles. A config key (`components`, `page`, `screen`, `axe`) only gives a family other roles. Only the rules table (below) turns rules off, so no rule sits unused without the config saying so.
+Every rule family runs by default, with its own default roles (`match` checks nothing until the config gives it a drawing). A config key (`components`, `page`, `screen`, `axe`, `words`, `match`) only gives a family other roles. Only the rules table (below) turns rules off, so no rule sits unused without the config saying so.
 
 ```
 FAIL kit-listcard--default ListCard #1 balanced: top 16.7, bottom 20, left 14, right 14 [light current, dark current]
@@ -93,6 +93,30 @@ The avoid list is generic: a project feeds it from its own word list.
 words: { avoid: [{ word: 'inbox', use: 'Waits on me' }, { word: 'check item' }] }
 ```
 
+### Match rules (`match` in the config)
+
+Rules that check a built page against its drawing, the way a design tool links a drawn component to its code component. The drawing is any HTML page, given as a file path or a URL: the family assumes nothing about the tool that made it (a Claude artifact, a Figma export, a page written by hand). Each part has a name, such as a kit part's name. Each side finds a part by a `data-part="<Name>"` attribute or by a selector in the config's `parts` map, so a drawing that cannot be edited still works, and the built page need not be hub. The family reads facts from the drawing at the page's width and checks each fact on the page. A fact is a relation, never a size. With `part`, the check runs at part level: only inside that part, with the page resized so that the part is as wide as the drawn part. Left out (no `drawing`), the family checks nothing.
+
+| Rule | Level | Says |
+|---|---|---|
+| `match/shown` | fail | A part the drawing shows is shown on the page, and a part it does not show is not. |
+| `match/count` | fail | A part drawn once is shown once; a part drawn many times is shown many times. |
+| `match/place` | fail | A part keeps its place against its holder (inside) and against its neighbours (above, below, left of, right of). |
+| `match/edge` | fail | Two stacked parts that share a left edge in the drawing share it on the page. |
+| `match/width` | fail | Of two parts side by side, the wider one in the drawing is the wider one on the page. |
+| `match/side` | fail | A part keeps its side inside its holder: the left, the right, or the middle. |
+| `match/pad` | fail | A holder keeps the order of its paddings: top against left, left against right, top against bottom. |
+
+A fact that follows from a broken place is not checked again, so a part that moved is one line:
+`FAIL <page> Main.tagged.dc.html match/place: ListCard below PageHead in drawing, right of it on page [default @390]`.
+
+```ts
+match: {
+  drawing: 'screens/Main.dc.html',
+  parts: { ListCard: { page: '.stationkit-listcard' }, PromiseLine: { drawing: '.prow', page: '.stationkit-promise-line' } },
+}
+```
+
 ### Rule sets (`rules` in the config)
 
 One config file is one rule set. Its `rules` table sets each rule by id to `fail`, `warn` or `off`:
@@ -146,7 +170,7 @@ design-rules design-rules.config.ts
 design-rules design-rules.config.ts --only listcard   # only pages whose id or URL holds this text
 ```
 
-Optional config fields: `concurrency` (pages open at once, default 4), `width` (page width, default 1024), `widths` (several widths in turn), `components`, `page`, `screen`, `axe` and `words` (roles for the rule families above), `rules`, and `login`.
+Optional config fields: `concurrency` (pages open at once, default 4), `width` (page width, default 1024), `widths` (several widths in turn), `components`, `page`, `screen`, `axe`, `words` and `match` (roles for the rule families above), `rules`, and `login`.
 
 `login: { url, password }` POSTs `{ password }` as JSON to the URL in the browser context before any page loads, so the session cookie goes with each page. Take the password from the environment (`process.env.HUB_PASSWORD`); the run never prints it.
 
