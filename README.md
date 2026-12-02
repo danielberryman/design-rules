@@ -23,7 +23,7 @@ Each Box you name, or, with no `components` (or an empty list), every box a pers
 |---|---|
 | `heading-close` | The heading sits closer to its rows than to the top of the Box. |
 | `gap-order` | Row gap ≤ heading gap ≤ Box padding. |
-| `balanced` | Opposite space is equal: top = bottom to the text, left = right padding. |
+| `balanced` | Opposite space is equal: top = bottom to the text, left = right padding. Top = bottom is compared only when the box's height comes from its content (not a set height or min-height, not stretched or shrunk by flex or grid, not a default box as wide as the page) and the text stays inside the box. |
 | `concentric` | A part near a corner has corner = max(4, Box corner − inset), never more than the Box corner. |
 | `left-edges` | The heading lines up with the row text, and no two text edges miss by 1–3px. |
 | `rows-same` | Rows with the same line count have the same height and the same text start. |

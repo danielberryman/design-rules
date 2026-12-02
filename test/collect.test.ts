@@ -91,3 +91,43 @@ describe('inside-parent: a part does not stick out past the box that holds it', 
     expect((await rule(card(four).replace('.tabs{display:flex', '.tabs{overflow:hidden;display:flex')))?.ok).toBe(true)
   })
 })
+
+// balanced on every box (owner 2026-12-01): measured on hub's real screens. A full-height rail (natural 284 of 800),
+// a frame held to min-height 100vh, a grid cell stretched to its row, a tab with a set height: none has its height
+// from its content, so top = bottom is not its fault. A panel sized by its content still fails 17 vs 12.
+describe('balanced: top = bottom only for a box whose height comes from its content', () => {
+  const balanced = async (html: string, roles: { name: string; box?: string } = { name: 'Card', box: '.card' }, width = 390) =>
+    (await measure(`<!doctype html><style>body{margin:0;font:16px/1.4 sans-serif} p{margin:0}
+      .card{border:1px solid #888;background:#fff;padding:17px 12px 12px}</style>${html}`, roles, width)).map((m) => check(m.model).find((f) => f.id === 'balanced'))
+
+  it('fails a content-sized panel with top 17, bottom 12 (a column, as hub stacks its panels)', async () => {
+    const [f] = await balanced('<div style="display:flex;flex-direction:column;padding:16px"><section class="card"><p>Share</p></section></div>')
+    expect(f?.ok).toBe(false)
+  })
+  it('fails it too when the panel grows in a row (flex: 1) but its height still comes from its content', async () => {
+    const [f] = await balanced('<div style="display:flex;align-items:flex-start;gap:8px;padding:16px"><section class="card" style="flex:1"><p>Share this page with the people who need it</p></section><div style="width:200px;height:40px"></div></div>')
+    expect(f?.ok).toBe(false)
+  })
+  it('skips top = bottom in a grid cell stretched to a taller neighbour', async () => {
+    const [f] = await balanced('<div style="display:grid;grid-template-columns:1fr 1fr;padding:16px"><section class="card" style="padding:16px"><p>Short</p></section><div style="height:300px"></div></div>')
+    expect(f?.ok).toBe(true)
+    expect(f?.got).toContain('height set by layout')
+  })
+  it('skips top = bottom in a full-height rail (set height) and a frame held to min-height', async () => {
+    const [rail] = await balanced('<nav class="card" style="height:600px;padding:16px"><p>Talk</p></nav>')
+    const [frame] = await balanced('<div class="card" style="min-height:640px;padding:16px"><p>Page</p></div>')
+    expect([rail?.ok, frame?.ok]).toEqual([true, true])
+  })
+  it('still fails left ≠ right in a stretched box', async () => {
+    const [f] = await balanced('<nav class="card" style="height:600px;padding:16px 20px 16px 8px"><p>Talk</p></nav>')
+    expect(f?.ok).toBe(false)
+  })
+  it('skips top = bottom in a default box as wide as the page (a frame, a top bar), not in a named one', async () => {
+    const bar = '<header class="card" style="background:#eee;padding:17px 12px 40px"><p>Station</p><span>Menu</span></header>'
+    const [dflt] = await balanced(bar, { name: 'Box' })
+    expect(dflt?.ok).toBe(true)
+    expect(dflt?.got).toContain('page-wide')
+    const [named] = await balanced(bar)
+    expect(named?.ok).toBe(false)
+  })
+})

@@ -34,6 +34,10 @@ export interface Model {
     radius: number
     padLeft: number
     padRight: number
+    /** Where the box's height comes from. content: its own content and padding. layout: a set height or min-height,
+     *  or a flex or grid parent stretches or shrinks it. page: a default box as wide as the page (a frame, a top bar).
+     *  Left out: content. */
+    heightFrom?: 'content' | 'layout' | 'page'
   }
   /** The heading's text box, or null when the story draws no heading. */
   heading: Rect | null
@@ -120,11 +124,19 @@ export const RULES: readonly Rule[] = [
     id: 'balanced',
     n: 6,
     says: 'Opposite space is equal: top = bottom to the text, left = right padding.',
+    // Top = bottom holds only for a box whose height comes from its content: a stretched box, a set height or a
+    // page-wide band places its content on purpose. Text that runs past the box (a negative space) is inside-parent's
+    // fault, not this rule's. Left = right padding holds for every box.
     test: (m) => {
       const e = ends(m)
       if (!e) return null
-      const ok = Math.abs(e.top - e.bottom) <= TOL && Math.abs(m.box.padLeft - m.box.padRight) <= TOL
-      return { ok, got: `top ${r1(e.top)}, bottom ${r1(e.bottom)}, left ${r1(m.box.padLeft)}, right ${r1(m.box.padRight)}` }
+      const from = m.box.heightFrom ?? 'content'
+      const why =
+        from === 'layout' ? 'height set by layout' : from === 'page' ? 'page-wide box' : e.top < -TOL || e.bottom < -TOL ? 'text runs past the box' : null
+      const sides = Math.abs(m.box.padLeft - m.box.padRight) <= TOL
+      const ok = sides && (why !== null || Math.abs(e.top - e.bottom) <= TOL)
+      const got = `top ${r1(e.top)}, bottom ${r1(e.bottom)}, left ${r1(m.box.padLeft)}, right ${r1(m.box.padRight)}`
+      return { ok, got: why ? `${got} (top/bottom not compared: ${why})` : got }
     },
   },
   {
