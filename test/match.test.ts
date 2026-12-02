@@ -115,6 +115,14 @@ describe('match: clear facts only', () => {
     const page = { parts: { Screen: { boxes: [box(0, 0, 500, 1000)], hidden: 0 }, Tag: { boxes: [box(10, 892, 50, 992)], hidden: 0 } } }
     expect(compare(drawn, page).filter((f) => !f.ok && f.id === 'match/side').map((f) => f.got)).toEqual(['Tag sits on the left of Screen in drawing, on the right of it on page'])
   })
+  it('keeps an equal the drawing drew exactly (within TOL) as a fact', () => {
+    const drawn = { parts: { Card: { boxes: [box(0, 0, 100, 200)], hidden: 0 }, Row: { boxes: [box(8, 12, 92, 188)], hidden: 0 } } }
+    const lopsided = { parts: { Card: { boxes: [box(0, 0, 300, 900)], hidden: 0 }, Row: { boxes: [box(8, 12, 292, 860)], hidden: 0 } } }
+    expect(compare(drawn, lopsided).filter((f) => !f.ok).map((f) => f.got)).toEqual([
+      'Row sits in the middle of Card in drawing, on the left of it on page',
+      'Card pads left = right in drawing, left < right on page',
+    ])
+  })
   it('reads no width order from two parts side by side that differ by a little', () => {
     const drawn = { parts: { A: { boxes: [box(0, 0, 50, 100)], hidden: 0 }, B: { boxes: [box(0, 110, 50, 220)], hidden: 0 } } }
     const page = { parts: { A: { boxes: [box(0, 0, 50, 300)], hidden: 0 }, B: { boxes: [box(0, 310, 50, 400)], hidden: 0 } } }

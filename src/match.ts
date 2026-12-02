@@ -65,11 +65,13 @@ const SAYS: Record<(typeof IDS)[number], string> = {
 
 const cmp = (a: number, b: number): Cmp => (Math.abs(a - b) <= TOL ? '=' : a < b ? '<' : '>')
 export const BAND = 0.25
-/** The drawing's side of an order fact: '<' or '>' only when the difference is clear, else null (no fact). */
-const clear = (a: number, b: number, band: number): '<' | '>' | null => {
+/** The drawing's side of an order fact: '=' when drawn equal (within TOL), '<' or '>' only when the difference is
+ *  clear, else null (no fact). A drawn equal is on purpose; a small difference is the roughness of a drawing. */
+const clear = (a: number, b: number, band: number): Cmp | null => {
   const lo = Math.min(a, b)
   const hi = Math.max(a, b)
-  return hi - lo > TOL && hi >= lo * (1 + band) ? (a < b ? '<' : '>') : null
+  if (hi - lo <= TOL) return '='
+  return hi >= lo * (1 + band) ? (a < b ? '<' : '>') : null
 }
 const within = (a: Rect, b: Rect) =>
   a.left >= b.left - TOL && a.right <= b.right + TOL && a.top >= b.top - TOL && a.bottom <= b.bottom + TOL
