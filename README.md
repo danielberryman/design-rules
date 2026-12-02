@@ -75,6 +75,24 @@ The WCAG rules that axe-core decides with no person to judge. Each prints as `ax
 | `axe/link-in-text-block` | 1.4.1 | A link in a sentence shows more than colour. axe passes a link of the same colour as its text. |
 | `axe/label-content-name-mismatch` | 2.5.3 | A control's name holds the words it shows. |
 
+### Words rules (`words` in the config)
+
+Rules that read the words a screen shows, so raw ids and odd text never reach a person. Shown text is text that the browser draws (`checkVisibility`) outside `aria-hidden`. The rules skip `code`, `pre`, `kbd`, `samp`, `input`, `textarea`, `select`, `[role=code]`, `[data-code]` and anything inside `[data-words-skip]`. Left out or `words: {}`, they all run. They run at each width, since a phone can show other words. Each failure names the element and the text.
+
+| Rule | Level | Says |
+|---|---|---|
+| `raw-id` | fail | Shown text holds no UUID, hex id of 12 or more characters (with a digit and a letter), or `kind:uuid` token. |
+| `raw-slug` | warn | Shown text holds no lowercase-hyphen token such as `share-proof`. URLs, paths and e-mail addresses are skipped, and so are words whose first part has one or two letters (`e-mail`, `x-ray`). Plain English has lowercase hyphen words too (`follow-up`), so the rule warns. |
+| `repeat-neighbour` | fail | Two neighbour items of a breadcrumb or nav (`nav`, `[role=navigation]`, `[aria-label*=breadcrumb]`) never show the same text. Items are the `li` of its lists, or its children when it has no list; separators such as `›` do not count. |
+| `empty-mark` | fail | No placeholder mark (`—`, `–`, `-`, `n/a`, `null`, `undefined`, `NaN`, `Invalid Date`) stands for a value: as the whole text, as a part between `·`, `•` or `|`, or after a label (`Due: n/a`). |
+| `avoid-word` | fail | Shown text holds no word from the avoid list, whole word and any case. |
+
+The avoid list is generic: a project feeds it from its own word list.
+
+```ts
+words: { avoid: [{ word: 'inbox', use: 'Waits on me' }, { word: 'check item' }] }
+```
+
 ### Rule sets (`rules` in the config)
 
 One config file is one rule set. Its `rules` table sets each rule by id to `fail`, `warn` or `off`:
@@ -128,7 +146,7 @@ design-rules design-rules.config.ts
 design-rules design-rules.config.ts --only listcard   # only pages whose id or URL holds this text
 ```
 
-Optional config fields: `concurrency` (pages open at once, default 4), `width` (page width, default 1024), `widths` (several widths in turn), `components`, `page`, `screen` and `axe` (roles for the rule families above), `rules`, and `login`.
+Optional config fields: `concurrency` (pages open at once, default 4), `width` (page width, default 1024), `widths` (several widths in turn), `components`, `page`, `screen`, `axe` and `words` (roles for the rule families above), `rules`, and `login`.
 
 `login: { url, password }` POSTs `{ password }` as JSON to the URL in the browser context before any page loads, so the session cookie goes with each page. Take the password from the environment (`process.env.HUB_PASSWORD`); the run never prints it.
 

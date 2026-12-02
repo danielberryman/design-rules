@@ -144,7 +144,7 @@ describe('the interface', () => {
     expect(Object.keys(await import('../src/index.ts')).sort()).toEqual(['format', 'run'])
   })
   it('runs one family per config key, each named by its key', () => {
-    expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe'])
+    expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe', 'words'])
   })
   it('gives each family default roles, so no family needs its key to run', () => {
     for (const f of FAMILIES) expect(f.defaults, f.key).toBeDefined()
@@ -192,6 +192,27 @@ describe('run: the rules table', () => {
   })
   it('takes a family key as a rule set entry', async () => {
     const r = await run({ pages: { urls: [] }, rules: { components: 'off', page: 'warn', screen: 'fail', axe: 'off' } })
+    expect(r.errors).toEqual([])
+  })
+})
+
+// Words rules through run: they run by default; the words key carries the avoid list; the rules table knows their ids.
+describe('run: words rules', () => {
+  const raw = page('<main><h1>Move</h1><p class="due">share-piece:4cf1848f-45d0-4729-aaff-d44254d53eae is due</p><p>Open the Inbox</p></main>')
+  it('runs the words rules with the words key and reports the raw id and the avoided word', async () => {
+    const others = { components: 'off', page: 'off', screen: 'off', axe: 'off' } as const
+    const r = await run({ pages: { urls: [raw] }, words: { avoid: [{ word: 'inbox', use: 'Waits on me' }] }, rules: others })
+    expect(r.failures.map((f) => f.finding.id).sort()).toEqual(['avoid-word', 'raw-id'])
+    expect(r.failures.every((f) => f.where === 'words')).toBe(true)
+  })
+  it('runs the words rules with no words key, and not when the rules table turns them off', async () => {
+    const on = await run({ pages: { urls: [raw] } })
+    expect(on.failures.map((f) => f.finding.id)).toContain('raw-id')
+    const off = await run({ pages: { urls: [raw] }, rules: { words: 'off' } })
+    expect(off.failures.filter((f) => f.where === 'words')).toEqual([])
+  })
+  it('knows the words ids in the rules table', async () => {
+    const r = await run({ pages: { urls: [] }, components: [], rules: { 'raw-slug': 'fail', 'empty-mark': 'off' } })
     expect(r.errors).toEqual([])
   })
 })
