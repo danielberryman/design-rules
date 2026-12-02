@@ -165,6 +165,15 @@ npm test
 npm run typecheck
 ```
 
+## Roadmap
+
+Future concerns, not started:
+
+- **More browsers.** design-rules runs in Chromium only. Browsers draw the same page differently, so runs should also
+  use WebKit (Safari's engine) and Firefox, which Playwright drives too. Each finding names its browser.
+- **Native apps.** The same rules on iPhone and Android apps. Each rule family reads a Playwright page today. Native
+  needs the rules to read a plain tree of boxes and names, which a web page or a native accessibility tree can give.
+
 ## License
 
 MIT
