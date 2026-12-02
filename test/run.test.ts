@@ -81,3 +81,22 @@ describe('run: screen rules', () => {
     }
   })
 })
+
+describe('run: axe rules', () => {
+  it('runs axe once per variant, at the first width only, when the config asks for it', async () => {
+    const r = await run({
+      pages: { urls: [page('<main><button class="icon"></button></main>')] },
+      components: [],
+      axe: { rules: ['button-name'] },
+      variants: [{ name: 'a' }, { name: 'b' }],
+      widths: [320, 1024],
+    })
+    const fails = r.failures.filter((f) => f.finding.id === 'axe/button-name')
+    expect(fails.map((f) => f.variant)).toEqual(['a @320', 'b @320'])
+    expect(fails[0].finding.got).toContain('button.icon')
+  })
+  it('does not run axe without the axe key', async () => {
+    const r = await run({ pages: { urls: [page('<main><button class="icon"></button></main>')] }, components: [] })
+    expect(r.failures).toEqual([])
+  })
+})

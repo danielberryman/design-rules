@@ -51,6 +51,21 @@ The `screen` roles are CSS selectors; each one left out takes the generic defaul
 
 Space to text is measured from the top of the capitals to the baseline, the same edges that CSS `text-box: trim-both cap alphabetic` uses. So a font's own line spacing does not count as space, and the numbers compare the same in any font. A row that CSS `text-box-trim` trims is shorter on purpose, so `rows-same` does not compare its height.
 
+### axe rules (`axe` in the config)
+
+The WCAG rules that axe-core decides with no person to judge. Each prints as `axe/<id>` with the parts that break it. `axe: {}` runs them all; `axe: { rules: ['button-name'] }` runs some. They run once per variant, at the first width only.
+
+| Rule | WCAG | Says |
+|---|---|---|
+| `axe/label`, `axe/select-name` | 4.1.2 | Each text field and select has a name. |
+| `axe/button-name`, `axe/link-name` | 4.1.2 | Each button and link has a name. |
+| `axe/aria-toggle-field-name` | 4.1.2 | Each switch, checkbox and radio part has a name. |
+| `axe/color-contrast` | 1.4.3 | Text has 4.5:1 contrast (3:1 when large). |
+| `axe/nested-interactive` | 4.1.2 | No control holds another control. |
+| `axe/target-size` | 2.5.8 | Each target is 24 by 24 px, or has room around it. |
+| `axe/link-in-text-block` | 1.4.1 | A link in a sentence shows more than colour. axe passes a link of the same colour as its text. |
+| `axe/label-content-name-mismatch` | 2.5.3 | A control's name holds the words it shows. |
+
 ## Use
 
 Needs Node 22.18 or later (it runs the TypeScript directly) and Playwright's Chromium (`npx playwright install chromium`).

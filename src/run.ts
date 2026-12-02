@@ -5,6 +5,7 @@ import { collect, type ComponentRoles } from './collect.ts'
 import { check, type Finding } from './relations.ts'
 import { checkPage, collectPage, type PageRoles } from './page.ts'
 import { checkScreen, collectScreen, type ScreenRoles } from './screen.ts'
+import { runAxe } from './axe.ts'
 
 export interface Variant {
   /** A short name for the report line, such as "dark sharp". */
@@ -25,6 +26,9 @@ export interface Config {
   /** Screen parts for the screen rules (focus-hidden, landmarks, gap-chain, ...); {} takes the generic defaults. The
    *  screen rules run only with it. */
   screen?: ScreenRoles
+  /** The axe-core WCAG rules (label, button-name, color-contrast, target-size, ...); {} runs them all, rules picks
+   *  some by axe id. They run once per variant, at the first width only. */
+  axe?: { rules?: string[] }
   /** Log in before pages load: POST { password } to url in the browser context, so its cookie goes with each page.
    *  Take the password from the environment; the run never prints it. */
   login?: { url: string; password: string }
@@ -215,6 +219,7 @@ export async function run(cfg: Config): Promise<Report> {
               if (pageRoles) add('page', checkPage(await measure(() => page.evaluate(collectPage, pageRoles))))
               const screenRoles = cfg.screen
               if (screenRoles) add('screen', checkScreen(await measure(() => page.evaluate(collectScreen, screenRoles))))
+              if (cfg.axe && w === widths[0]) add('axe', await measure(() => runAxe(page, cfg.axe!.rules)))
             }
           } catch (e) {
             report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)
