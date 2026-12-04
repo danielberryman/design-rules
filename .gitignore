@@ -10,3 +10,6 @@ node_modules
 .npmrc
 .claude/settings.local.json
 .claude/worktrees/
+
+# Lane loop run logs.
+logs/

@@ -1,0 +1,6 @@
+{
+  "mainBranch": "main",
+  "setup": [["npm", "ci"], ["mkdir", "-p", "logs"]],
+  "checks": { "S2": ["npm", "test"], "S3": ["npm", "run", "typecheck"] },
+  "push": "never"
+}
