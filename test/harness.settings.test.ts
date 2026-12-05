@@ -38,6 +38,13 @@ describe('loadSettings', () => {
     expect(s.screens[0].name).toBe('home')
   })
 
+  it('DRF2-1: loads a rule set and defaults it to empty', async () => {
+    const configured = await loadSettings(write({ ...good(), rules: { axe: 'off' } }))
+    const defaults = await loadSettings(write(good()))
+    expect(configured.rules).toEqual({ axe: 'off' })
+    expect(defaults.rules).toEqual({})
+  })
+
   it('loads the file written today', async () => {
     const file = join(tmp, 'today.harness.ts')
     copyFileSync(today, file)
