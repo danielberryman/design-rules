@@ -2,17 +2,19 @@
 import { statSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import type { BrowserContext, Route } from 'playwright'
+import type { Variant } from '../run.ts'
 
 export type AnswerRequest = { method: string; path: string; query: Record<string, string>; accept: string; body?: string }
 export type AnswerReply = { status: number; json?: unknown; body?: string; contentType?: string }
-/** `sample` is the data of the state being run (undefined when the settings have no samples); never the state's name. */
-export type Answer = (request: AnswerRequest, sample?: unknown) => AnswerReply | undefined | Promise<AnswerReply | undefined>
+/** `sample` is the state's data; every harness call supplies the running `theme` (optional here for old implementations). */
+export type Answer = (request: AnswerRequest, sample?: unknown, theme?: Variant) => AnswerReply | undefined | Promise<AnswerReply | undefined>
 
 type Options = {
   build: string
   base: string
   answer: Answer
   sample?: unknown
+  theme: Variant
   onUnknown: (line: string) => void
   onBlocked: (url: string) => void
 }
@@ -62,7 +64,7 @@ export function harnessPrepare(o: Options): (context: BrowserContext) => Promise
             query: Object.fromEntries(url.searchParams),
             accept,
             body: request.postData() ?? undefined,
-          }, o.sample)
+          }, o.sample, o.theme)
         } catch (error) {
           return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: String(error) }) })
         }

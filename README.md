@@ -243,11 +243,13 @@ const drawing = new URL('./drawing.html', import.meta.url).pathname
 export default {
   build: './app',
   base: 'http://tiny.harness',
-  // The app asks one /api path; the reply is the sample of the state being run.
-  answer: (request: { path: string }, sample?: unknown) =>
-    request.path === '/api/items' ? { status: 200, json: sample } : undefined,
+  // The app asks one /api path; its text colour comes from the theme being run.
+  answer: (request: { path: string }, sample?: unknown, theme?: { name: string }) =>
+    request.path === '/api/items'
+      ? { status: 200, json: { ...(sample as { items: string[] }), colour: theme?.name === 'dark' ? '#fff' : '#000' } }
+      : undefined,
   screens: [
-    // Passes in every state: the page has the Card the drawing shows.
+    // The dark theme plants a wrong text colour; light passes in every state.
     { name: 'home', path: '/', match: { drawing } },
     // One planted fail per state: a button with no name, which only that state's data brings out.
     { name: 'planted', path: '/planted.html', match: { drawing } },
@@ -255,7 +257,7 @@ export default {
     { name: 'download', path: '/export.bin', match: {} },
   ],
   widths: [1440],
-  themes: [],
+  themes: [{ name: 'light' }, { name: 'dark' }],
   // One JSON file per state. Each screen runs in each state, each theme and each width.
   samples: { empty: './samples/empty.json', normal: './samples/normal.json', tooMuch: './samples/too-much.json' },
 }
@@ -267,7 +269,7 @@ Every field but `samples` is required. A bad file stops the run with the field a
 |---|---|
 | `build` | The folder with the built app (`index.html` and the rest), relative to the settings file. A path with no file in it gets `index.html`. |
 | `base` | The address the app is opened at. Any name works; nothing is served there. |
-| `answer` | Gets `{ method, path, query, accept, body }` for each `/api` request, and the sample of the state being run, and returns `{ status, json }` (or `{ status, body, contentType }`). Returning nothing makes a 404 and a note. |
+| `answer` | Gets `{ method, path, query, accept, body }` for each `/api` request, the sample of the state being run, and the running theme `{ name, query?, globals? }`; it returns `{ status, json }` (or `{ status, body, contentType }`). Returning nothing makes a 404 and a note. |
 | `screens` | One `{ name, path, match }` each: a unique name, a URL path on `base`, and the `match` config for that screen. |
 | `widths` | Page widths in pixels, at least one. |
 | `themes` | Variants (`{ name, query }`), as `variants` in the config. May be empty. |
@@ -275,11 +277,13 @@ Every field but `samples` is required. A bad file stops the run with the field a
 
 ### States, themes and widths
 
-Each screen runs once for each state × each theme × each width, and each run has its own result and lines. A run is named `[<state>, <theme>, <width>]`, for example `[tooMuch, dark, 390]`. So the tiny app's 3 screens, 3 states, no themes and one width make 9 runs; with two themes and two widths each screen would make 12.
+Each screen runs once for each state × each theme × each width, and each run has its own result and lines. A run is named `[<state>, <theme>, <width>]`, for example `[tooMuch, dark, 390]`. So the tiny app's 3 screens, 3 states, 2 themes and one width make 18 runs; with two widths it would make 36.
 
 - **States.** `empty`, `normal` and `tooMuch`. The harness reads each state's file and gives its data to `answer` as the second argument, beside the request. That is all an app sees: never the state's name. With no `samples` there is one state, `normal`, and `answer` gets no sample.
-- **Themes.** Each entry of `themes`, by its `name`. With no themes there is one, `default`.
+- **Themes.** Each entry of `themes`, by its `name`. `answer` receives that whole variant (`name`, `query`, and `globals`) as its third argument on every `/api` call. With no themes there is one, `default`.
 - **Widths.** Each entry of `widths`. axe rules run at the first width only, as in the config.
+
+The optional sample and theme are positional arguments so existing one- and two-argument `answer` functions keep working. This is a known limit: another harness input would grow the argument list, so a future breaking interface should replace them with one context object.
 
 This is `samples/normal.json`. Its second item has no text, so the planted page shows an item button with no name (`button.item`). With `empty.json` the planted page shows an unnamed add button (`button.add`), and with `too-much.json` an unnamed show-more button (`button.more`). So each state brings out one fail of its own, and the report line names which one:
 
@@ -299,7 +303,7 @@ A fail line is `<screen> FAIL <rule and message> [<state>, <theme>, <width>]`, w
 
 ### Results and exit codes
 
-Each run is `PASS`, `FAIL` or `BROKE`, printed with its screen and run, as `PASS home [normal, default, 1440]`. In the tiny app `home` passes, `planted` fails and `download` is broke, in every state. `BROKE` means the run was not checked (the page could not open, or the run threw), and a broke run is never counted as fixed.
+Each run is `PASS`, `FAIL` or `BROKE`, printed with its screen and run, as `PASS home [normal, light, 1440]`. In the tiny app `home` passes in light and catches its planted wrong colour in dark, `planted` fails and `download` is broke, in every state. `BROKE` means the run was not checked (the page could not open, or the run threw), and a broke run is never counted as fixed.
 
 | Exit code | Says |
 |---|---|
