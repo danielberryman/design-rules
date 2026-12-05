@@ -304,11 +304,11 @@ A fail line is `<screen> FAIL <rule and message> [<state>, <theme>, <width>]`, w
 
 ### Results and exit codes
 
-Each run is `PASS`, `FAIL` or `BROKE`, printed with its screen and run, as `PASS home [normal, light, 1440]`. In the tiny app `home` passes in light and catches its planted wrong colour in dark, `planted` fails and `download` is broke, in every state. `BROKE` means the run was not checked (the page could not open, or the run threw), and a broke run is never counted as fixed.
+Each routed run is `PASS`, `FAIL` or `BROKE`, printed with its screen and run, as `PASS home [normal, light, 1440]`. In the tiny app `home` passes in light and catches its planted wrong colour in dark, `planted` fails and `download` is broke, in every state. A screen with `path: null` is printed once as `NOT-BUILT` with its `why`. `BROKE` means the run could not be checked; neither broke nor not-built screens are counted as fixed.
 
 | Exit code | Says |
 |---|---|
-| 0 | Every run passes. |
+| 0 | No routed run fails or breaks; not-built screens do not change the code. |
 | 1 | At least one run has a fail line that is not known. |
 | 2 | At least one run is broke, the settings could not be loaded, or a known-fails line names no run. |
 

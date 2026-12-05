@@ -1,6 +1,6 @@
 // The harness command: one call checks every screen of an app, with no server to start, and answers pass, fail, broke or not-built.
 // Each screen runs once per state × theme × width; that run is one result. The line format
-// (`<screen> FAIL|ERROR <finding, URL cut> [<state>, <theme>, <width>]`) is public: known-fails files hold these lines.
+// (`<screen> FAIL|WARN|ERROR <finding, URL cut> [<state>, <theme>, <width>]`) is public: known-fails files hold FAIL lines.
 import { statSync } from 'node:fs'
 import { run, type Config, type Report, type Variant } from '../run.ts'
 import { compareFails } from './ratchet.ts'
@@ -92,7 +92,7 @@ export async function harness(file: string): Promise<HarnessOutcome> {
       }
     }
   }
-  // A known line of a run that broke is not "fixed": that run was not checked.
+  // A known line of a run that broke or was not built is not "fixed": that run was not checked.
   const names = settings.screens.map((x) => x.name)
   const live = known.filter((l) => !settings.screens.some((s) => s.path === null && owner(names, l) === s.name) && !broke.some(([n, tag]) => owner(names, l) === n && l.endsWith(` ${tag}`)))
   for (const l of compareFails(seen, live).fixed) notes.push(`fixed: ${l}`)
