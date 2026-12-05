@@ -16,12 +16,12 @@ const BAD = '<!doctype html><html lang="en"><head><title>t</title></head><body><
 
 let n = 0
 // An app folder: a build with the given index.html (none when null), settings with the given screens, optional known fails.
-function app(o: { index: string | null; screens?: string[]; known?: string; extra?: string; ratchetJson?: boolean | string }) {
+function app(o: { index: string | null; screens?: string[]; screenSource?: string; known?: string; extra?: string; ratchetJson?: boolean | string }) {
   const dir = join(tmp, `a${n++}`)
   mkdirSync(join(dir, 'dist'), { recursive: true })
   if (o.index !== null) writeFileSync(join(dir, 'dist', 'index.html'), o.index)
   // A screen is 'name' or 'name|path'.
-  const screens = (o.screens ?? ['home']).map((s) => `{ name: '${s.split('|')[0]}', path: '${s.split('|')[1] ?? '/'}', match: {} }`).join(', ')
+  const screens = o.screenSource ?? (o.screens ?? ['home']).map((s) => `{ name: '${s.split('|')[0]}', path: '${s.split('|')[1] ?? '/'}', match: {} }`).join(', ')
   writeFileSync(join(dir, 'x.harness.ts'), `export default { build: './dist', base: 'http://app.harness', answer: () => undefined, screens: [${screens}], widths: [390], themes: [], ${o.extra ?? ''} }\n`)
   if (o.known !== undefined) {
     writeFileSync(join(dir, 'known-fails.txt'), o.known)
@@ -42,6 +42,27 @@ describe('harness()', () => {
     expect(r.exitCode).toBe(1)
     expect(r.results[0].result).toBe('fail')
     expect(r.results[0].lines.length).toBeGreaterThan(0)
+  })
+
+  it('DRF2-1: passes the shared rule set unchanged to every screen', async () => {
+    const r = await harness(app({ index: OK, screens: ['home', 'other'], extra: "rules: { 'not-a-rule': 'off' }," }))
+    expect(r.results.map((x) => x.result)).toEqual(['broke', 'broke'])
+    expect(r.results.every((x) => x.lines.some((line) => line.includes('rules: no rule has the id not-a-rule')))).toBe(true)
+  })
+
+  it('DRF2-2: off families do not report and a warned rule prints WARN without failing', async () => {
+    const rules = "rules: { components: 'off', page: 'off', screen: 'off', axe: 'off', words: 'off', match: 'off', 'axe/button-name': 'warn' },"
+    const r = await harness(app({ index: BAD, extra: rules }))
+    expect(r).toMatchObject({ exitCode: 0, results: [{ result: 'pass' }] })
+    expect(r.results[0].lines).toEqual([expect.stringMatching(/^home WARN .*axe\/button-name:/)])
+  })
+
+  it('DRF2-3: a screen with no route is not-built and does not fix its known failures', async () => {
+    const screens = "{ name: 'settle', path: null, why: 'No route yet', match: {} }, { name: 'home', path: '/', match: {} }"
+    const known = 'settle FAIL old [normal, default, 390]\n'
+    const r = await harness(app({ index: OK, screenSource: screens, known }))
+    expect(r).toMatchObject({ exitCode: 0, results: [{ id: 'settle', result: 'not-built', lines: ['No route yet'] }, { result: 'pass' }] })
+    expect(r.notes).not.toContain(`fixed: ${known.trim()}`)
   })
 
   it('EN1A4-2/3: lines are "<screen> FAIL ..." with no URL; known lines pass; a known line that no longer fails is a note', async () => {

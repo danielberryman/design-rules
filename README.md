@@ -263,17 +263,18 @@ export default {
 }
 ```
 
-Every field but `samples` is required. A bad file stops the run with the field and the file name.
+Every field but `samples` and `rules` is required. A bad file stops the run with the field and the file name.
 
 | Field | Says |
 |---|---|
 | `build` | The folder with the built app (`index.html` and the rest), relative to the settings file. A path with no file in it gets `index.html`. |
 | `base` | The address the app is opened at. Any name works; nothing is served there. |
 | `answer` | Gets `{ method, path, query, accept, body }` for each `/api` request, the sample of the state being run, and the running theme `{ name, query?, globals? }`; it returns `{ status, json }` (or `{ status, body, contentType }`). Returning nothing makes a 404 and a note. |
-| `screens` | One `{ name, path, match }` each: a unique name, a URL path on `base`, and the `match` config for that screen. |
+| `screens` | One `{ name, path, match }` each; use `path: null` with a `why` when a screen is intentionally not built. |
 | `widths` | Page widths in pixels, at least one. |
 | `themes` | Variants (`{ name, query }`), as `variants` in the config. May be empty. |
 | `samples` | Optional. `{ empty, normal, tooMuch }`: one JSON file per state, relative to the settings file. All three or none. |
+| `rules` | Optional. A shared rule set for every routed screen: each rule id or family maps to `fail`, `warn` or `off`. |
 
 ### States, themes and widths
 
@@ -303,11 +304,11 @@ A fail line is `<screen> FAIL <rule and message> [<state>, <theme>, <width>]`, w
 
 ### Results and exit codes
 
-Each run is `PASS`, `FAIL` or `BROKE`, printed with its screen and run, as `PASS home [normal, light, 1440]`. In the tiny app `home` passes in light and catches its planted wrong colour in dark, `planted` fails and `download` is broke, in every state. `BROKE` means the run was not checked (the page could not open, or the run threw), and a broke run is never counted as fixed.
+Each routed run is `PASS`, `FAIL` or `BROKE`, printed with its screen and run, as `PASS home [normal, light, 1440]`. In the tiny app `home` passes in light and catches its planted wrong colour in dark, `planted` fails and `download` is broke, in every state. A screen with `path: null` is printed once as `NOT-BUILT` with its `why`. `BROKE` means the run could not be checked; neither broke nor not-built screens are counted as fixed.
 
 | Exit code | Says |
 |---|---|
-| 0 | Every run passes. |
+| 0 | No routed run fails or breaks; not-built screens do not change the code. |
 | 1 | At least one run has a fail line that is not known. |
 | 2 | At least one run is broke, the settings could not be loaded, or a known-fails line names no run. |
 

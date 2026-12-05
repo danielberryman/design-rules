@@ -1,11 +1,13 @@
 // harness settings: what to serve and which screens to check. One typed schema; a bad file fails with the field and the file.
 import { resolve, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Variant } from '../run.ts'
+import type { Level, Variant } from '../run.ts'
 import type { MatchRoles } from '../match.ts'
 
 import type { Answer } from './serve.ts'
 import { loadSamples, type SampleFiles, type StateSample } from './samples.ts'
+
+export type HarnessScreen = { name: string; match: MatchRoles } & ({ path: string; why?: never } | { path: null; why: string })
 
 // RULE: every field a later goal adds (states and samples in G4, the pin in en-1c) must be optional with a default,
 // so a settings file written today still loads (test/fixtures/harness/today.settings.txt, copied to a .harness.ts name, must keep loading).
@@ -15,14 +17,15 @@ export interface HarnessSettings {
   build: string
   base: string
   answer: Answer
-  screens: { name: string; path: string; match: MatchRoles }[]
+  screens: HarnessScreen[]
   widths: number[]
   themes: Variant[]
   samples?: SampleFiles
+  rules?: Record<string, Level>
 }
 
 /** The settings as loaded: each state to run, with its sample read. */
-export type LoadedSettings = HarnessSettings & { states: StateSample[] }
+export type LoadedSettings = HarnessSettings & { states: StateSample[]; rules: Record<string, Level> }
 
 export class SettingsError extends Error {
   constructor(file: string, message: string) {
@@ -32,7 +35,7 @@ export class SettingsError extends Error {
 }
 
 const REQUIRED = ['build', 'base', 'answer', 'screens', 'widths', 'themes']
-const KNOWN = [...REQUIRED, 'samples']
+const KNOWN = [...REQUIRED, 'samples', 'rules']
 
 // Node strips types from a .ts file on import, so callers need no loader.
 export async function loadSettings(file: string): Promise<LoadedSettings> {
@@ -52,21 +55,27 @@ export async function loadSettings(file: string): Promise<LoadedSettings> {
   if (o.screens.length === 0) throw bad('screens must have at least one screen')
   const names = new Set<string>()
   for (const [i, s] of o.screens.entries()) {
-    if (typeof s !== 'object' || s === null || typeof s.name !== 'string' || typeof s.path !== 'string' || typeof s.match !== 'object' || s.match === null) {
-      throw bad(`screens[${i}] must be { name: string, path: string, match: object }`)
+    const common = typeof s === 'object' && s !== null && typeof s.name === 'string' && typeof s.match === 'object' && s.match !== null
+    const route = common && ((typeof s.path === 'string' && s.why === undefined) || (s.path === null && typeof s.why === 'string'))
+    if (!route) {
+      throw bad(`screens[${i}] must be a routed screen or { name: string, path: null, why: string, match: object }`)
     }
-    if (names.has(s.name)) throw bad(`screens has a duplicate name ${s.name}`)
-    names.add(s.name)
+    const screen = s as HarnessScreen
+    if (names.has(screen.name)) throw bad(`screens has a duplicate name ${screen.name}`)
+    names.add(screen.name)
   }
   if (!Array.isArray(o.widths)) throw bad('widths must be an array')
   if (o.widths.length === 0) throw bad('widths must have at least one width')
   if (!o.widths.every((w) => typeof w === 'number')) throw bad('widths must be numbers')
   if (!Array.isArray(o.themes)) throw bad('themes must be an array')
+  if (o.rules !== undefined && (typeof o.rules !== 'object' || o.rules === null || Array.isArray(o.rules) || !Object.values(o.rules).every((level) => level === 'fail' || level === 'warn' || level === 'off'))) {
+    throw bad('rules must be an object of fail, warn or off levels')
+  }
   let states: StateSample[]
   try {
     states = loadSamples(o.samples, dirname(abs))
   } catch (e) {
     throw bad(e instanceof Error ? e.message : String(e))
   }
-  return { ...(o as unknown as HarnessSettings), build: resolve(dirname(abs), o.build), states }
+  return { ...(o as unknown as HarnessSettings), build: resolve(dirname(abs), o.build), states, rules: (o.rules ?? {}) as Record<string, Level> }
 }

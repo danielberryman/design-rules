@@ -1,6 +1,6 @@
-// The harness command: one call checks every screen of an app, with no server to start, and answers pass, fail or broke.
+// The harness command: one call checks every screen of an app, with no server to start, and answers pass, fail, broke or not-built.
 // Each screen runs once per state × theme × width; that run is one result. The line format
-// (`<screen> FAIL|ERROR <finding, URL cut> [<state>, <theme>, <width>]`) is public: known-fails files hold these lines.
+// (`<screen> FAIL|WARN|ERROR <finding, URL cut> [<state>, <theme>, <width>]`) is public: known-fails files hold FAIL lines.
 import { statSync } from 'node:fs'
 import { run, type Config, type Report, type Variant } from '../run.ts'
 import { compareFails } from './ratchet.ts'
@@ -9,7 +9,7 @@ import { STATES } from './samples.ts'
 import { harnessPrepare } from './serve.ts'
 import { loadSettings } from './settings.ts'
 
-export type HarnessResult = { id: string; result: 'pass' | 'fail' | 'broke'; lines: string[] }
+export type HarnessResult = { id: string; result: 'pass' | 'fail' | 'broke' | 'not-built'; lines: string[] }
 export type HarnessOutcome = { exitCode: 0 | 1 | 2; results: HarnessResult[]; notes: string[] }
 
 const cut = (s: string) => s.replace(/\s*https?:\/\/\S+/g, '').trim()
@@ -47,6 +47,10 @@ export async function harness(file: string): Promise<HarnessOutcome> {
   const seen: string[] = []
   const themes: Variant[] = settings.themes.length ? settings.themes : [{ name: 'default' }]
   for (const screen of settings.screens) {
+    if (screen.path === null) {
+      results.push({ id: screen.name, result: 'not-built', lines: [screen.why] })
+      continue
+    }
     for (const { state, sample } of settings.states) {
       for (const theme of themes) {
         const cfg: Config = {
@@ -54,6 +58,7 @@ export async function harness(file: string): Promise<HarnessOutcome> {
           widths: settings.widths,
           variants: [theme],
           match: screen.match,
+          rules: settings.rules,
           prepare: harnessPrepare({ build: settings.build, base: settings.base, answer: settings.answer, sample, theme, onUnknown: (l) => unknown.add(l), onBlocked: (u) => blocked.add(u) }),
         }
         let report: Report | undefined
@@ -78,16 +83,18 @@ export async function harness(file: string): Promise<HarnessOutcome> {
             continue
           }
           const mine = report.failures.filter((f) => f.variant === at(w) || !made.includes(f.variant))
-          lines = [...new Set(mine.map((f) => `${screen.name} FAIL ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`))]
-          seen.push(...lines)
-          results.push({ id, result: compareFails(lines, known).added.length ? 'fail' : 'pass', lines })
+          const failures = mine.map((f) => `${screen.name} FAIL ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`)
+          const warnings = report.warnings.filter((f) => f.variant === at(w) || !made.includes(f.variant)).map((f) => `${screen.name} WARN ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`)
+          lines = [...new Set([...failures, ...warnings])]
+          seen.push(...failures)
+          results.push({ id, result: compareFails(failures, known).added.length ? 'fail' : 'pass', lines })
         }
       }
     }
   }
-  // A known line of a run that broke is not "fixed": that run was not checked.
+  // A known line of a run that broke or was not built is not "fixed": that run was not checked.
   const names = settings.screens.map((x) => x.name)
-  const live = known.filter((l) => !broke.some(([n, tag]) => owner(names, l) === n && l.endsWith(` ${tag}`)))
+  const live = known.filter((l) => !settings.screens.some((s) => s.path === null && owner(names, l) === s.name) && !broke.some(([n, tag]) => owner(names, l) === n && l.endsWith(` ${tag}`)))
   for (const l of compareFails(seen, live).fixed) notes.push(`fixed: ${l}`)
   for (const l of unknown) notes.push(`unknown: ${l}`)
   for (const u of blocked) notes.push(`blocked: ${u}`)
