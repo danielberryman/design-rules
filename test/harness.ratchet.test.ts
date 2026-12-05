@@ -23,10 +23,13 @@ describe('EN1A3-1 ratchet returns one line per broken rule', () => {
     expect(ratchet({ hereRoot: join(fx, 'here'), mainRoot })).toEqual([])
   })
   it('imports only node: built-ins (the door runs it where there is no node_modules)', () => {
-    const src = readFileSync(resolve(import.meta.dirname, '../src/harness/ratchet.ts'), 'utf8')
-    const specs = [...src.matchAll(/^\s*(?:import|export)\b[^'"\n]*from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1])
-    expect(specs.filter((s) => !s.startsWith('node:'))).toEqual([])
-    expect(/\bimport\s*\(|\brequire\s*\(/.test(src)).toBe(false)
+    // ratchet.ts may import the shared reader and nothing else that is not node:; the reader imports only node:.
+    for (const [file, allowed] of [['ratchet.ts', ['./ratchetSettings.ts']], ['ratchetSettings.ts', []]] as const) {
+      const src = readFileSync(resolve(import.meta.dirname, '../src/harness', file), 'utf8')
+      const specs = [...src.matchAll(/^\s*(?:import|export)\b[^'"\n]*from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1])
+      expect(specs.filter((s) => !s.startsWith('node:'))).toEqual(allowed)
+      expect(/\bimport\s*\(|\brequire\s*\(/.test(src)).toBe(false)
+    }
   })
 })
 
@@ -36,13 +39,32 @@ describe('EN1A3-2 settings files and their ratchet json come from main', () => {
     writeFileSync(join(here, 'other.harness.ts'), 'export {}\n')
     expect(ratchet({ hereRoot: here, mainRoot })).toEqual(['new harness file: other.harness.ts'])
   })
-  it('skips node_modules, .git and test/fixtures in the scan', () => {
+  it('skips node_modules and .git in the scan', () => {
     const here = branch()
-    for (const d of ['node_modules/x', '.git/x', 'test/fixtures/y']) {
+    for (const d of ['node_modules/x', '.git/x', 'a/node_modules', 'b/.git']) {
       mkdirSync(join(here, d), { recursive: true })
       writeFileSync(join(here, d, 'z.harness.ts'), 'export {}\n')
     }
     expect(ratchet({ hereRoot: here, mainRoot })).toEqual([])
+  })
+  it('DRF1-1: names a new harness file under test/fixtures or any other folder (no path rule skips it)', () => {
+    const here = branch()
+    for (const d of ['test/fixtures', 'test/fixtures/y', 'fixtures', 'x/test/fixtures']) {
+      mkdirSync(join(here, d), { recursive: true })
+      writeFileSync(join(here, d, 'x.harness.ts'), 'export {}\n')
+    }
+    expect(ratchet({ hereRoot: here, mainRoot }).sort()).toEqual([
+      'new harness file: fixtures/x.harness.ts',
+      'new harness file: test/fixtures/x.harness.ts',
+      'new harness file: test/fixtures/y/x.harness.ts',
+      'new harness file: x/test/fixtures/x.harness.ts',
+    ])
+  })
+  it('DRF1-1: this repo has no *.harness.ts that is not listed with a ratchet json', () => {
+    const repo = resolve(import.meta.dirname, '..')
+    const here = mkdtempSync(join(tmpdir(), 'ratchet-repo-'))
+    made.push(here)
+    expect(ratchet({ hereRoot: here, mainRoot: repo }).filter((p) => p.startsWith('bad ratchet json'))).toEqual([])
   })
   it('names a main harness file with no ratchet json', () => {
     const main = branch(), here = branch()
@@ -125,6 +147,23 @@ describe('EN1A3-4 known fails only shrink; no main tree is a problem', () => {
   it('is a problem when the here tree is missing or is the main tree', () => {
     expect(ratchet({ hereRoot: '', mainRoot })).toEqual(['no here tree: '])
     expect(ratchet({ hereRoot: mainRoot, mainRoot })).toEqual([`here tree is the main tree: ${mainRoot}`])
+  })
+})
+
+describe('DRF1-2 one reader for ratchet settings', () => {
+  const src = (f: string) => readFileSync(resolve(import.meta.dirname, '../src/harness', f), 'utf8')
+  it('the reader imports only node: built-ins; ratchet.ts and index.ts keep no parsing of their own', () => {
+    const specs = [...src('ratchetSettings.ts').matchAll(/^\s*(?:import|export)\b[^'"\n]*from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1])
+    expect(specs.filter((s) => !s.startsWith('node:'))).toEqual([])
+    for (const f of ['ratchet.ts', 'index.ts']) {
+      expect(src(f)).toMatch(/from '\.\/ratchetSettings\.ts'/)
+      expect(src(f)).not.toMatch(/JSON\.parse|knownFails\b.*split/)
+    }
+  })
+  it('a .ratchet.json with the wrong shape is a bad ratchet json to the ratchet', () => {
+    const main = branch(), here = branch()
+    writeFileSync(join(main, 'app.ratchet.json'), '{ "knownFails": "known-fails.txt" }\n')
+    expect(ratchet({ hereRoot: here, mainRoot: main })).toEqual(['bad ratchet json: app.ratchet.json'])
   })
 })
 

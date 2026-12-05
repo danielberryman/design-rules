@@ -3,10 +3,11 @@
 // kept by the ratchet command (en-1a4) and the merge door. The known-fails file is left out of the judging check, so it may shrink.
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { readRatchetSettings } from './ratchetSettings.ts'
 
 const SKIP = new Set(['node_modules', '.git'])
-// Fixture trees hold stand-in settings files; they are not apps.
-const isSkipped = (rel: string) => rel.split('/').some((p) => SKIP.has(p)) || rel.startsWith('test/fixtures/')
+// Only these folders are skipped; a fixture *.harness.ts is an app like any other.
+const isSkipped = (rel: string) => rel.split('/').some((p) => SKIP.has(p))
 
 const isDir = (p: string) => { try { return lstatSync(p).isDirectory() } catch { return false } }
 const isLink = (p: string) => { try { return lstatSync(p).isSymbolicLink() } catch { return false } }
@@ -36,7 +37,6 @@ function filesAt(root: string, rel: string): string[] | null {
   return readdirSync(abs, { recursive: true, encoding: 'utf8' }).map((f) => join(back, f)).filter((f) => !isDir(join(root, f)))
 }
 
-const lines = (b: Buffer) => b.toString('utf8').split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l !== '' && !l.startsWith('#'))
 
 export function ratchet(o: { hereRoot: string; mainRoot: string }): string[] {
   const { hereRoot, mainRoot } = o
@@ -48,17 +48,12 @@ export function ratchet(o: { hereRoot: string; mainRoot: string }): string[] {
   for (const app of harnessFiles(hereRoot)) if (!mainApps.has(app)) problems.push(`new harness file: ${app}`)
   for (const app of mainApps) {
     const dir = dirname(app)
-    const jsonRel = app.replace(/\.harness\.ts$/, '.ratchet.json')
     const local = (p: string) => (dir === '.' ? p : p.slice(dir.length + 1))
-    let cfg: { judging: string[]; knownFails: string }
-    try {
-      const raw = JSON.parse(readFileSync(join(mainRoot, jsonRel), 'utf8'))
-      if (!Array.isArray(raw.judging) || !raw.judging.every((x: unknown) => typeof x === 'string') || typeof raw.knownFails !== 'string') throw new Error('shape')
-      cfg = raw
-    } catch { problems.push(`bad ratchet json: ${jsonRel}`); continue }
-    const knownRel = join(dir, cfg.knownFails)
+    const cfg = readRatchetSettings(app, mainRoot)
+    if (!cfg.ok) { problems.push(cfg.problem); continue }
+    const knownRel = cfg.knownFails
     const judged = new Set<string>()
-    for (const entry of [local(app), local(jsonRel), ...cfg.judging]) {
+    for (const entry of [local(app), local(cfg.json), ...cfg.judging]) {
       const rel = join(dir, entry)
       if (isLink(join(mainRoot, rel)) || isLink(join(hereRoot, rel))) { problems.push(`judging path is a symlink: ${rel}`); continue }
       const a = filesAt(mainRoot, rel), b = filesAt(hereRoot, rel)
@@ -71,12 +66,12 @@ export function ratchet(o: { hereRoot: string; mainRoot: string }): string[] {
       if (isLink(join(mainRoot, f)) || isLink(join(hereRoot, f))) problems.push(`judging path is a symlink: ${f}`)
       else if (m === null || h === null || !m.equals(h)) problems.push(`judging file changed: ${f}`)
     }
-    const km = read(join(mainRoot, knownRel)), kh = read(join(hereRoot, knownRel))
+    const km = cfg.known(mainRoot), kh = cfg.known(hereRoot)
     if (km === null) problems.push(`known fails missing on main: ${knownRel}`)
     else if (kh === null) problems.push(`known fails missing here: ${knownRel}`)
     else {
-      const mainLines = new Set(lines(km))
-      for (const l of lines(kh)) if (!mainLines.has(l)) problems.push(`known fail added: ${l}`)
+      const mainLines = new Set(km)
+      for (const l of kh) if (!mainLines.has(l)) problems.push(`known fail added: ${l}`)
     }
   }
   return problems
