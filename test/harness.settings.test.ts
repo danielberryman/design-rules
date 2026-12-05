@@ -1,6 +1,6 @@
 // harness settings: one typed schema; a missing field fails with its name and the file.
 import { afterAll, describe, expect, it } from 'vitest'
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { loadSettings, SettingsError } from '../src/harness/settings.ts'
@@ -50,6 +50,15 @@ describe('loadSettings', () => {
     copyFileSync(today, file)
     const s = await loadSettings(file)
     expect(s.base).toBe('http://app.harness')
+  })
+
+  it('DRF2-4: keeps today settings compatible and documents both optional forms', async () => {
+    const file = join(tmp, 'compatible-today.harness.ts')
+    copyFileSync(today, file)
+    await expect(loadSettings(file)).resolves.toMatchObject({ rules: {} })
+    const harnessDocs = readFileSync(join(import.meta.dirname, '../README.md'), 'utf8').split('## Harness')[1]
+    expect(harnessDocs).toMatch(/`rules`/)
+    expect(harnessDocs).toMatch(/`path: null`.*`why`/s)
   })
 
   it('refuses a file name that does not end in .harness.ts', async () => {

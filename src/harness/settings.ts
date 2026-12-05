@@ -7,6 +7,8 @@ import type { MatchRoles } from '../match.ts'
 import type { Answer } from './serve.ts'
 import { loadSamples, type SampleFiles, type StateSample } from './samples.ts'
 
+export type HarnessScreen = { name: string; match: MatchRoles } & ({ path: string; why?: never } | { path: null; why: string })
+
 // RULE: every field a later goal adds (states and samples in G4, the pin in en-1c) must be optional with a default,
 // so a settings file written today still loads (test/fixtures/harness/today.settings.txt, copied to a .harness.ts name, must keep loading).
 // Add each new field to KNOWN below; do not loosen the unknown-field check (a newer file fails on an older build, by design).
@@ -15,7 +17,7 @@ export interface HarnessSettings {
   build: string
   base: string
   answer: Answer
-  screens: { name: string; path: string; match: MatchRoles }[]
+  screens: HarnessScreen[]
   widths: number[]
   themes: Variant[]
   samples?: SampleFiles
@@ -53,11 +55,14 @@ export async function loadSettings(file: string): Promise<LoadedSettings> {
   if (o.screens.length === 0) throw bad('screens must have at least one screen')
   const names = new Set<string>()
   for (const [i, s] of o.screens.entries()) {
-    if (typeof s !== 'object' || s === null || typeof s.name !== 'string' || typeof s.path !== 'string' || typeof s.match !== 'object' || s.match === null) {
-      throw bad(`screens[${i}] must be { name: string, path: string, match: object }`)
+    const common = typeof s === 'object' && s !== null && typeof s.name === 'string' && typeof s.match === 'object' && s.match !== null
+    const route = common && ((typeof s.path === 'string' && s.why === undefined) || (s.path === null && typeof s.why === 'string'))
+    if (!route) {
+      throw bad(`screens[${i}] must be a routed screen or { name: string, path: null, why: string, match: object }`)
     }
-    if (names.has(s.name)) throw bad(`screens has a duplicate name ${s.name}`)
-    names.add(s.name)
+    const screen = s as HarnessScreen
+    if (names.has(screen.name)) throw bad(`screens has a duplicate name ${screen.name}`)
+    names.add(screen.name)
   }
   if (!Array.isArray(o.widths)) throw bad('widths must be an array')
   if (o.widths.length === 0) throw bad('widths must have at least one width')

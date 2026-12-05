@@ -1,4 +1,4 @@
-// The harness command: one call checks every screen of an app, with no server to start, and answers pass, fail or broke.
+// The harness command: one call checks every screen of an app, with no server to start, and answers pass, fail, broke or not-built.
 // Each screen runs once per state × theme × width; that run is one result. The line format
 // (`<screen> FAIL|ERROR <finding, URL cut> [<state>, <theme>, <width>]`) is public: known-fails files hold these lines.
 import { statSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { STATES } from './samples.ts'
 import { harnessPrepare } from './serve.ts'
 import { loadSettings } from './settings.ts'
 
-export type HarnessResult = { id: string; result: 'pass' | 'fail' | 'broke'; lines: string[] }
+export type HarnessResult = { id: string; result: 'pass' | 'fail' | 'broke' | 'not-built'; lines: string[] }
 export type HarnessOutcome = { exitCode: 0 | 1 | 2; results: HarnessResult[]; notes: string[] }
 
 const cut = (s: string) => s.replace(/\s*https?:\/\/\S+/g, '').trim()
@@ -47,6 +47,10 @@ export async function harness(file: string): Promise<HarnessOutcome> {
   const seen: string[] = []
   const themes: Variant[] = settings.themes.length ? settings.themes : [{ name: 'default' }]
   for (const screen of settings.screens) {
+    if (screen.path === null) {
+      results.push({ id: screen.name, result: 'not-built', lines: [screen.why] })
+      continue
+    }
     for (const { state, sample } of settings.states) {
       for (const theme of themes) {
         const cfg: Config = {
@@ -90,7 +94,7 @@ export async function harness(file: string): Promise<HarnessOutcome> {
   }
   // A known line of a run that broke is not "fixed": that run was not checked.
   const names = settings.screens.map((x) => x.name)
-  const live = known.filter((l) => !broke.some(([n, tag]) => owner(names, l) === n && l.endsWith(` ${tag}`)))
+  const live = known.filter((l) => !settings.screens.some((s) => s.path === null && owner(names, l) === s.name) && !broke.some(([n, tag]) => owner(names, l) === n && l.endsWith(` ${tag}`)))
   for (const l of compareFails(seen, live).fixed) notes.push(`fixed: ${l}`)
   for (const l of unknown) notes.push(`unknown: ${l}`)
   for (const u of blocked) notes.push(`blocked: ${u}`)
