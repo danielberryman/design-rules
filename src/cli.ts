@@ -65,7 +65,7 @@ if (args[0] === 'read' || args[0] === 'check') {
   const width = Number(flag('width') ?? 1440)
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ viewport: { width, height: 800 } })
+    const page = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage()
     if (args[0] === 'read') {
       const where = { screen: flag('screen') ?? basename(a).replace(/\.[^.]*$/, ''), ...(flag('state') ? { state: flag('state')! } : {}), ...(flag('theme') ? { theme: flag('theme')! } : {}) }
       const band = flag('band') === undefined ? undefined : Number(flag('band'))

@@ -226,9 +226,9 @@ that ships, `marks.defaults.json`:
 | soft | width, pad |
 | free | place, edge, side |
 
-Another file, such as a godwit Screen plan, can carry a claims list in its `claims` key, as an object that names
-the format: `"claims": { "format": "design-rules/claims@1.0", "claims": [...], "marks": {...} }`. `check` reads only
-that object, never the rest of the file. A slot that names any other format is refused.
+Another file, such as a godwit Screen plan, can carry a claims list in its `claims` slot:
+`"claims": { "format": "design-rules/claims@1.0", "items": [...], "source": {...} }`. The items are the claims.
+`check` reads only the items, never the rest of the file. A slot that names any other format is refused.
 
 ### Read a drawing
 
@@ -263,8 +263,8 @@ from the lane, given in `--reasons` as `{ "<claim id>": "<reason>" }`. With a re
 ends with `reason: <reason>` word for word, and does not fail the run: Review reads the reason. With no reason, the
 line ends with `no reason` and fails the run. Exit 0 pass, 1 fail, 2 claims that cannot be read.
 
-From code (`import { derive, judge } from 'design-rules'`): `derive(shape)` gives the claims of a measured drawing, `judge(claims, shape)` gives the lines,
-`failing(lines)` the ones that fail the run. `readDrawing` and `checkPage` do the same on a Playwright page.
+Inside the package, `src/match.ts` holds both steps: `derive(shape)` gives the claims of a measured drawing,
+`judge(claims, shape)` gives the lines, and `failing(lines)` the ones that fail the run.
 
 ```ts
 import { validate, claimId, markOf, severity } from 'design-rules/claims'

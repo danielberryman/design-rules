@@ -100,17 +100,24 @@ describe('design-rules check', () => {
   })
 
   it('EN5A-2: reads only the design-rules/claims@1.0 slot of a carrier file', () => {
-    const carrier = { screen: 'scan', kit: { anything: true }, claims: { format: 'design-rules/claims@1.0', ...claims({ place: 'hard' }) } }
+    const slot = { format: 'design-rules/claims@1.0', items: claims().claims, source: { by: 'planner' } }
+    const carrier = { screen: 'scan', kit: { anything: true }, claims: slot }
     const r = cli('check', put(JSON.stringify(carrier)), beside, '--width', '800')
-    expect(r.status).toBe(1)
-    expect(r.stdout).toContain('FAIL hard place-')
+    expect(r.stderr).toBe('')
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain('design-rules check: 2 claims, 2 lines, 0 fail')
+    // A broken shown claim is hard in the table: the slot's claims are judged.
+    const hidden = { ...slot, items: [{ ...slot.items[0], parts: ['Missing'] }] }
+    const bad = cli('check', put(JSON.stringify({ ...carrier, claims: hidden })), beside, '--width', '800')
+    expect(bad.status).toBe(1)
+    expect(bad.stdout).toMatch(/^FAIL hard shown-[0-9a-f]{12} \(Missing\): expected shown; measured not there;/m)
   })
 
   it('EN5A-2: refuses a file that fails the schema, or a slot with another format, with exit 2', () => {
     const bad = cli('check', put(JSON.stringify({ claims: [{ kind: 'colour', parts: ['A'], where: { screen: 's' }, source: { reader: 'x', by: 'code' } }] })), beside)
     expect(bad.status).toBe(2)
     expect(bad.stderr).toContain('/claims/0/kind')
-    const other = cli('check', put(JSON.stringify({ claims: { format: 'design-rules/claims@2.0', claims: [] } })), beside)
+    const other = cli('check', put(JSON.stringify({ claims: { format: 'design-rules/claims@2.0', items: [], source: {} } })), beside)
     expect(other.status).toBe(2)
     expect(other.stderr).toContain('design-rules/claims@2.0')
   })

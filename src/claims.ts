@@ -119,9 +119,9 @@ export class ClaimsError extends Error {
   }
 }
 
-/** The claims in a JSON text: a claims file as it is, or the `claims` slot of a file that carries one (an object
- *  whose `format` is design-rules/claims@1.0; the rest of that file is never read). Throws a ClaimsError when the
- *  slot names another format or the claims fail the schema. */
+/** The claims in a JSON text: a claims file as it is, or the `claims` slot of a file that carries one, such as a
+ *  godwit Screen plan: `{ format, items, source }`, whose `items` are the claims. Nothing else of that file is read.
+ *  Throws a ClaimsError when the slot names another format or the claims fail the schema. */
 export function readClaims(text: string): ClaimsFile {
   let v: any
   try {
@@ -133,8 +133,7 @@ export function readClaims(text: string): ClaimsFile {
   const slot = v?.claims
   if (TYPES.object(slot)) {
     if (slot.format !== FORMAT) throw new ClaimsError([`/claims/format: ${JSON.stringify(slot.format)} is not ${FORMAT}`])
-    const { format: _, ...rest } = slot
-    file = rest
+    file = { claims: slot.items }
   }
   const out = validate(file)
   if (out.length) throw new ClaimsError(out)
