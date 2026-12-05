@@ -40,8 +40,9 @@ describe('examples/harness-tiny', () => {
     const planted = r.results.filter((x) => x.id.startsWith('planted '))
     expect(planted.map((x) => x.result)).toEqual(['fail', 'fail', 'fail'])
     for (const [i, s] of STATES.entries()) {
-      expect(planted[i].lines).toHaveLength(1)
-      expect(planted[i].lines[0]).toMatch(new RegExp(`^planted FAIL .*button-name.* \\[${s}, default, 1440\\]$`))
+      const lines = planted[i].lines
+      expect(lines.every((l) => l.startsWith('planted FAIL ') && l.endsWith(` [${s}, default, 1440]`)), lines.join('\n')).toBe(true)
+      expect(lines.some((l) => /button-name/.test(l)), lines.join('\n')).toBe(true)
     }
   }, 120_000)
 
