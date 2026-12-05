@@ -2,6 +2,7 @@
 // definition of the format; this module reads them, so a caller never repeats a kind list or a rule of its own.
 // Another file (a godwit Screen plan, say) can carry a claims list by naming `design-rules/claims@1.0`; design-rules
 // never reads that file's own format.
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../schema/claims/1.0/${name}`, import.meta.url), 'utf8'))
@@ -72,9 +73,39 @@ const problems = (schema: Schema, v: unknown) => {
   return out
 }
 
-/** The problems with a claims file, each as `<json pointer>: <reason>`; [] when it is a valid claims@1.0 file. */
+/** The problems with a claims file, each as `<json pointer>: <reason>`; [] when it is a valid claims@1.0 file. Two
+ *  claims with one id are a problem: the file must keep one of them, whoever read each. */
 export function validate(file: unknown): string[] {
-  return problems(CLAIMS_SCHEMA, file)
+  const out = problems(CLAIMS_SCHEMA, file)
+  if (out.length) return out
+  const seen = new Map<string, number>()
+  ;(file as ClaimsFile).claims.forEach((c, i) => {
+    const id = claimId(c)
+    const first = seen.get(id)
+    if (first === undefined) seen.set(id, i)
+    else out.push(`/claims/${i}: same claim as /claims/${first} (${id})`)
+  })
+  return out
+}
+
+/** A claim's id, `<kind>-<12 hex>`, made from its kind, parts (in their order) and where (in any key order). */
+export function claimId(claim: Pick<Claim, 'kind' | 'parts' | 'where'>): string {
+  const where = Object.entries(claim.where).sort(([a], [b]) => (a < b ? -1 : 1))
+  const hash = createHash('sha256').update(JSON.stringify([claim.kind, claim.parts, where])).digest('hex')
+  return `${claim.kind}-${hash.slice(0, 12)}`
+}
+
+/** The table that ships with the package: hard = shown, count, order; soft = width, pad; free = place, edge, side. */
+export const DEFAULT_MARKS: MarksTable = load('marks.defaults.json')
+
+/** A claim's mark: the file's `marks` for its kind, else the table's. */
+export function markOf(claim: Pick<Claim, 'kind'>, file: Pick<ClaimsFile, 'marks'>, table: MarksTable = DEFAULT_MARKS): Mark {
+  return file.marks?.[claim.kind] ?? table[claim.kind]
+}
+
+/** The rule severity a mark stands for. */
+export function severity(mark: Mark): 'on' | 'warn' | 'off' {
+  return ({ hard: 'on', soft: 'warn', free: 'off' } as const)[mark]
 }
 
 /** The problems with a marks table, as validate gives them. */
