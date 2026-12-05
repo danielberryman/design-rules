@@ -76,7 +76,6 @@ const problems = (schema: Schema, v: unknown) => {
 /** The problems with a claims file, each as `<json pointer>: <reason>`; [] when it is a valid claims@1.0 file. Two
  *  claims with one id are a problem: the file must keep one of them, whoever read each. */
 export function validate(file: unknown): string[] {
-  if (file) return ['/: no claims schema yet']
   const out = problems(CLAIMS_SCHEMA, file)
   if (out.length) return out
   const seen = new Map<string, number>()
