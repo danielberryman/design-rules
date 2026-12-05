@@ -1,0 +1,15 @@
+{
+  "claims": [
+    { "kind": "shown", "parts": ["ListCard"], "where": { "screen": "items" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "shown", "parts": ["SaveButton"], "where": { "screen": "items" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "count", "parts": ["ListRow"], "value": "many", "where": { "screen": "items", "state": "normal" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "count", "parts": ["ListRow"], "value": "none", "where": { "screen": "items", "state": "empty" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "order", "parts": ["PageHead", "ListCard", "SaveButton"], "where": { "screen": "items" }, "source": { "reader": "planner", "by": "model" } },
+    { "kind": "place", "parts": ["SaveButton", "ListCard"], "value": "below", "where": { "screen": "items" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "edge", "parts": ["PageHead", "ListCard"], "value": "left", "where": { "screen": "items" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "width", "parts": ["ListCard", "SaveButton"], "value": ">", "where": { "screen": "items" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "side", "parts": ["SaveButton"], "value": "right", "where": { "screen": "items", "part": "ListCard" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "pad", "parts": ["ListCard"], "value": "top < left", "where": { "screen": "items", "theme": "dark" }, "source": { "reader": "match", "by": "code" } }
+  ],
+  "marks": { "place": "soft", "side": "hard" }
+}
