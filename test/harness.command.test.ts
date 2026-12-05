@@ -16,7 +16,7 @@ const BAD = '<!doctype html><html lang="en"><head><title>t</title></head><body><
 
 let n = 0
 // An app folder: a build with the given index.html (none when null), settings with the given screens, optional known fails.
-function app(o: { index: string | null; screens?: string[]; known?: string; extra?: string; ratchetJson?: boolean }) {
+function app(o: { index: string | null; screens?: string[]; known?: string; extra?: string; ratchetJson?: boolean | string }) {
   const dir = join(tmp, `a${n++}`)
   mkdirSync(join(dir, 'dist'), { recursive: true })
   if (o.index !== null) writeFileSync(join(dir, 'dist', 'index.html'), o.index)
@@ -25,7 +25,8 @@ function app(o: { index: string | null; screens?: string[]; known?: string; extr
   writeFileSync(join(dir, 'x.harness.ts'), `export default { build: './dist', base: 'http://app.harness', answer: () => undefined, screens: [${screens}], widths: [390], themes: [], ${o.extra ?? ''} }\n`)
   if (o.known !== undefined) {
     writeFileSync(join(dir, 'known-fails.txt'), o.known)
-    if (o.ratchetJson !== false) writeFileSync(join(dir, 'x.ratchet.json'), JSON.stringify({ judging: [], knownFails: 'known-fails.txt' }))
+    const json = typeof o.ratchetJson === 'string' ? o.ratchetJson : JSON.stringify({ judging: [], knownFails: 'known-fails.txt' })
+    if (o.ratchetJson !== false) writeFileSync(join(dir, 'x.ratchet.json'), json)
   }
   return join(dir, 'x.harness.ts')
 }
@@ -78,6 +79,21 @@ describe('harness()', () => {
     expect(missing).toMatchObject({ exitCode: 2, results: [] })
     expect(missing.notes[0]).toContain('build folder not found')
   })
+
+  it('DRF1-2: a .ratchet.json with the wrong shape is exit 2 with the same answer the ratchet gives', async () => {
+    const file = app({ index: OK, known: '', ratchetJson: '{ "knownFails": "known-fails.txt" }' })
+    const r = await harness(file)
+    expect(r).toMatchObject({ exitCode: 2, results: [] })
+    expect(r.notes).toEqual([`bad ratchet json: ${file.replace(/\.harness\.ts$/, '.ratchet.json')}`])
+  })
+
+  it('DRF1-3: a broke screen hides only its own known lines, not those of a screen whose name it begins', async () => {
+    const stale = 'home page FAIL gone [default]'
+    const r = await harness(app({ index: OK, screens: ['home|.elsewhere.test/', 'home page'], known: `home FAIL x [default]\n${stale}\n` }))
+    expect(r.results.map((x) => [x.id, x.result])).toEqual([['home', 'broke'], ['home page', 'pass']])
+    expect(r.notes).toContain(`fixed: ${stale}`)
+    expect(r.notes).not.toContain('fixed: home FAIL x [default]')
+  }, 30000)
 
   it('DRF1-5: temp files live under the OS temp folder', () => {
     expect(tmp.startsWith(tmpdir())).toBe(true)

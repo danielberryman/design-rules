@@ -1,9 +1,9 @@
 // The harness command: one call checks every screen of an app, with no server to start, and answers pass, fail or broke.
 // The fail line format (`<screen> <FAIL line, URL cut> [<variant>]`) is public: known-fails files hold these lines.
-import { readFileSync, statSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { statSync } from 'node:fs'
 import { format, run, type Config } from '../run.ts'
 import { compareFails } from './ratchet.ts'
+import { readRatchetSettings } from './ratchetSettings.ts'
 import { harnessPrepare } from './serve.ts'
 import { loadSettings } from './settings.ts'
 
@@ -13,19 +13,11 @@ export type HarnessOutcome = { exitCode: 0 | 1 | 2; results: HarnessResult[]; no
 const failLines = (name: string, report: string): string[] =>
   report.split('\n').filter((l) => /^(FAIL|ERROR) /.test(l)).map((l) => `${name} ${l.replace(/\s*https?:\/\/\S+/g, '').trim()}`)
 
-const isDir = (p: string) => { try { return statSync(p).isDirectory() } catch { return false } }
+// The screen a fail line belongs to: the longest name it starts with, then a space and FAIL or ERROR.
+const owner = (names: string[], line: string) =>
+  names.filter((n) => line.startsWith(`${n} FAIL `) || line.startsWith(`${n} ERROR `)).sort((a, b) => b.length - a.length)[0]
 
-// The known-fails file named by the .ratchet.json beside the settings file; none known when it cannot be read.
-function knownFails(file: string, notes: string[]): string[] {
-  const json = join(dirname(file), basename(file).replace(/\.harness\.ts$/, '.ratchet.json'))
-  try {
-    const { knownFails } = JSON.parse(readFileSync(json, 'utf8')) as { knownFails: string }
-    return readFileSync(join(dirname(file), knownFails), 'utf8').split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l !== '' && !l.startsWith('#'))
-  } catch {
-    notes.push(`no known fails read from ${json}`)
-    return []
-  }
-}
+const isDir = (p: string) => { try { return statSync(p).isDirectory() } catch { return false } }
 
 export async function harness(file: string): Promise<HarnessOutcome> {
   const notes: string[] = []
@@ -37,7 +29,12 @@ export async function harness(file: string): Promise<HarnessOutcome> {
   }
   if (!isDir(settings.build)) return { exitCode: 2, results: [], notes: [`build folder not found: ${settings.build}`] }
 
-  const known = knownFails(file, notes)
+  // A missing .ratchet.json means no known fails; one with a bad shape stops the run, as it stops the ratchet.
+  const rs = readRatchetSettings(file)
+  if (!rs.ok && !rs.missing) return { exitCode: 2, results: [], notes: [rs.problem] }
+  const read = rs.ok ? rs.known() : null
+  if (read === null) notes.push(`no known fails read from ${rs.ok ? rs.knownFails : rs.json}`)
+  const known = read ?? []
   const unknown = new Set<string>()
   const blocked = new Set<string>()
   const results: HarnessResult[] = []
@@ -67,7 +64,7 @@ export async function harness(file: string): Promise<HarnessOutcome> {
     results.push({ id: screen.name, result: broke ? 'broke' : added.length ? 'fail' : 'pass', lines })
   }
   // A known line of a screen that broke is not "fixed": the screen was not checked.
-  const live = known.filter((l) => ![...brokeNames].some((n) => l.startsWith(`${n} `)))
+  const live = known.filter((l) => { const o = owner(settings.screens.map((x) => x.name), l); return o === undefined || !brokeNames.has(o) })
   for (const l of compareFails(seen, live).fixed) notes.push(`fixed: ${l}`)
   for (const l of unknown) notes.push(`unknown: ${l}`)
   for (const u of blocked) notes.push(`blocked: ${u}`)
