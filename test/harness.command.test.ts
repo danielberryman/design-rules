@@ -34,7 +34,7 @@ function app(o: { index: string | null; screens?: string[]; known?: string; extr
 describe('harness()', () => {
   it('EN1A4-1: a clean screen passes with exit 0', async () => {
     const r = await harness(app({ index: OK }))
-    expect(r).toMatchObject({ exitCode: 0, results: [{ id: 'home', result: 'pass', lines: [] }] })
+    expect(r).toMatchObject({ exitCode: 0, results: [{ id: 'home [normal, default, 390]', result: 'pass', lines: [] }] })
   })
 
   it('EN1A4-2: a fail line that is not known fails the screen with exit 1', async () => {
@@ -48,7 +48,7 @@ describe('harness()', () => {
     const first = await harness(app({ index: BAD }))
     const lines = first.results[0].lines
     expect(lines.every((l) => l.startsWith('home FAIL ') && !/https?:/.test(l))).toBe(true)
-    const stale = 'home FAIL gone [default]'
+    const stale = 'home FAIL gone [normal, default, 390]'
     const r = await harness(app({ index: BAD, known: [...lines, stale, ''].join('\n') }))
     expect(r.exitCode).toBe(0)
     expect(r.results[0].result).toBe('pass')
@@ -65,7 +65,7 @@ describe('harness()', () => {
   it('EN1A4-2: broke beside fail beside pass gives exit 2, each screen its own result', async () => {
     // A path that moves the host leaves the base origin, so that page is blocked and does not open.
     const r = await harness(app({ index: BAD, screens: ['bad', 'lost|.elsewhere.test/'] }))
-    expect(r.results.map((x) => [x.id, x.result])).toEqual([['bad', 'fail'], ['lost', 'broke']])
+    expect(r.results.map((x) => [x.id, x.result])).toEqual([['bad [normal, default, 390]', 'fail'], ['lost [normal, default, 390]', 'broke']])
     expect(r.exitCode).toBe(2)
   }, 30000)
 

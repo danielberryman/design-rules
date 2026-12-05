@@ -5,6 +5,7 @@ import type { Variant } from '../run.ts'
 import type { MatchRoles } from '../match.ts'
 
 import type { Answer } from './serve.ts'
+import { loadSamples, type SampleFiles, type StateSample } from './samples.ts'
 
 // RULE: every field a later goal adds (states and samples in G4, the pin in en-1c) must be optional with a default,
 // so a settings file written today still loads (test/fixtures/harness/today.harness.ts must keep loading).
@@ -17,7 +18,11 @@ export interface HarnessSettings {
   screens: { name: string; path: string; match: MatchRoles }[]
   widths: number[]
   themes: Variant[]
+  samples?: SampleFiles
 }
+
+/** The settings as loaded: each state to run, with its sample read. */
+export type LoadedSettings = HarnessSettings & { states: StateSample[] }
 
 export class SettingsError extends Error {
   constructor(file: string, message: string) {
@@ -26,10 +31,11 @@ export class SettingsError extends Error {
   }
 }
 
-const KNOWN = ['build', 'base', 'answer', 'screens', 'widths', 'themes']
+const REQUIRED = ['build', 'base', 'answer', 'screens', 'widths', 'themes']
+const KNOWN = [...REQUIRED, 'samples']
 
 // Node strips types from a .ts file on import, so callers need no loader.
-export async function loadSettings(file: string): Promise<HarnessSettings> {
+export async function loadSettings(file: string): Promise<LoadedSettings> {
   if (!file.endsWith('.harness.ts')) throw new SettingsError(file, 'the file name must end in .harness.ts')
   const abs = resolve(file)
   const mod: { default?: unknown } = await import(pathToFileURL(abs).href)
@@ -38,7 +44,7 @@ export async function loadSettings(file: string): Promise<HarnessSettings> {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw bad('the default export must be an object')
   const o = raw as Record<string, unknown>
   for (const k of Object.keys(o)) if (!KNOWN.includes(k)) throw bad(`${k} is not a known field`)
-  for (const k of KNOWN) if (o[k] === undefined) throw bad(`${k} is missing`)
+  for (const k of REQUIRED) if (o[k] === undefined) throw bad(`${k} is missing`)
   if (typeof o.build !== 'string') throw bad('build must be a string')
   if (typeof o.base !== 'string') throw bad('base must be a string')
   if (typeof o.answer !== 'function') throw bad('answer must be a function')
@@ -56,5 +62,11 @@ export async function loadSettings(file: string): Promise<HarnessSettings> {
   if (o.widths.length === 0) throw bad('widths must have at least one width')
   if (!o.widths.every((w) => typeof w === 'number')) throw bad('widths must be numbers')
   if (!Array.isArray(o.themes)) throw bad('themes must be an array')
-  return { ...(o as unknown as HarnessSettings), build: resolve(dirname(abs), o.build) }
+  let states: StateSample[]
+  try {
+    states = loadSamples(o.samples, dirname(abs))
+  } catch (e) {
+    throw bad(e instanceof Error ? e.message : String(e))
+  }
+  return { ...(o as unknown as HarnessSettings), build: resolve(dirname(abs), o.build), states }
 }

@@ -4,17 +4,19 @@ const drawing = new URL('./drawing.html', import.meta.url).pathname
 export default {
   build: './app',
   base: 'http://tiny.harness',
-  // The app asks one /api path.
-  answer: (request: { path: string }) =>
-    request.path === '/api/hello' ? { status: 200, json: { text: 'Hello from the card.' } } : undefined,
+  // The app asks one /api path; the reply is the sample of the state being run.
+  answer: (request: { path: string }, sample?: unknown) =>
+    request.path === '/api/cards' ? { status: 200, json: sample } : undefined,
   screens: [
-    // Passes: the page has the Card the drawing shows.
+    // Passes in every state: the page has the Card the drawing shows.
     { name: 'home', path: '/', match: { drawing } },
-    // One planted fail: the Card is missing.
+    // One planted fail per state: a button with no name, which only that state's data brings out.
     { name: 'planted', path: '/planted.html', match: { drawing } },
     // Broke: the path is a file that downloads, so the page never opens.
     { name: 'download', path: '/export.bin', match: {} },
   ],
   widths: [1440],
   themes: [],
+  // One JSON file per state. Each screen runs in each state, each theme and each width.
+  samples: { empty: './samples/empty.json', normal: './samples/normal.json', tooMuch: './samples/too-much.json' },
 }

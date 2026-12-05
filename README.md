@@ -200,52 +200,69 @@ const drawing = new URL('./drawing.html', import.meta.url).pathname
 export default {
   build: './app',
   base: 'http://tiny.harness',
-  // The app asks one /api path.
-  answer: (request: { path: string }) =>
-    request.path === '/api/hello' ? { status: 200, json: { text: 'Hello from the card.' } } : undefined,
+  // The app asks one /api path; the reply is the sample of the state being run.
+  answer: (request: { path: string }, sample?: unknown) =>
+    request.path === '/api/cards' ? { status: 200, json: sample } : undefined,
   screens: [
-    // Passes: the page has the Card the drawing shows.
+    // Passes in every state: the page has the Card the drawing shows.
     { name: 'home', path: '/', match: { drawing } },
-    // One planted fail: the Card is missing.
+    // One planted fail per state: a button with no name, which only that state's data brings out.
     { name: 'planted', path: '/planted.html', match: { drawing } },
     // Broke: the path is a file that downloads, so the page never opens.
     { name: 'download', path: '/export.bin', match: {} },
   ],
   widths: [1440],
   themes: [],
+  // One JSON file per state. Each screen runs in each state, each theme and each width.
+  samples: { empty: './samples/empty.json', normal: './samples/normal.json', tooMuch: './samples/too-much.json' },
 }
 ```
 
-Every field is required. A bad file stops the run with the field and the file name.
+Every field but `samples` is required. A bad file stops the run with the field and the file name.
 
 | Field | Says |
 |---|---|
 | `build` | The folder with the built app (`index.html` and the rest), relative to the settings file. A path with no file in it gets `index.html`. |
 | `base` | The address the app is opened at. Any name works; nothing is served there. |
-| `answer` | Gets `{ method, path, query, accept, body }` for each `/api` request and returns `{ status, json }` (or `{ status, body, contentType }`). Returning nothing makes a 404 and a note. |
+| `answer` | Gets `{ method, path, query, accept, body }` for each `/api` request, and the sample of the state being run, and returns `{ status, json }` (or `{ status, body, contentType }`). Returning nothing makes a 404 and a note. |
 | `screens` | One `{ name, path, match }` each: a unique name, a URL path on `base`, and the `match` config for that screen. |
 | `widths` | Page widths in pixels, at least one. |
 | `themes` | Variants (`{ name, query }`), as `variants` in the config. May be empty. |
+| `samples` | Optional. `{ empty, normal, tooMuch }`: one JSON file per state, relative to the settings file. All three or none. |
+
+### States, themes and widths
+
+Each screen runs once for each state × each theme × each width, and each run has its own result and lines. A run is named `[<state>, <theme>, <width>]`, for example `[tooMuch, dark, 390]`. So the tiny app's 3 screens, 3 states, no themes and one width make 9 runs; with two themes and two widths each screen would make 12.
+
+- **States.** `empty`, `normal` and `tooMuch`. The harness reads each state's file and gives its data to `answer` as the second argument, beside the request. That is all an app sees: never the state's name. With no `samples` there is one state, `normal`, and `answer` gets no sample.
+- **Themes.** Each entry of `themes`, by its `name`. With no themes there is one, `default`.
+- **Widths.** Each entry of `widths`. axe rules run at the first width only, as in the config.
+
+This is `samples/normal.json`. Its second card has no text, so the planted page shows a button with no name; `empty.json` and `too-much.json` plant one fail each the same way:
+
+```json
+{ "cards": ["Hello from the card.", ""] }
+```
 
 ### Known fails
 
-A fail line is `<screen> FAIL <rule and message>`, with no URL, and a variant at the end when there is one. Lines that are known do not fail a screen. They are listed in a `.ratchet.json` file with the same name as the settings file. This is `tiny.ratchet.json`:
+A fail line is `<screen> FAIL <rule and message> [<state>, <theme>, <width>]`, with no URL. Lines that are known do not fail their run; a line known for one run says nothing about another. They are listed in a `.ratchet.json` file with the same name as the settings file. This is `tiny.ratchet.json`:
 
 ```json
-{ "judging": ["app", "drawing.html"], "knownFails": "known-fails.txt" }
+{ "judging": ["app", "drawing.html", "samples"], "knownFails": "known-fails.txt" }
 ```
 
-`knownFails` is a text file with one fail line per line (`#` starts a comment). `judging` lists the files and folders that decide the result, besides the settings file and the `.ratchet.json` itself. A known line that no longer fails is printed as a note, so the file can shrink.
+`knownFails` is a text file with one fail line per line (`#` starts a comment). `judging` lists the files and folders that decide the result, besides the settings file and the `.ratchet.json` itself. A known line that no longer fails is printed as a note, so the file can shrink. A known line that does not end in `[<state>, <theme>, <width>]` (the form before states) is refused: the harness exits 2 and names the line, since it cannot say which runs the line covers.
 
 ### Results and exit codes
 
-Each screen is `PASS`, `FAIL` or `BROKE`. The tiny app has one of each. `BROKE` means the screen was not checked (the page could not open, or the run threw), and a broke screen is never counted as fixed.
+Each run is `PASS`, `FAIL` or `BROKE`, printed with its screen and run, as `PASS home [normal, default, 1440]`. In the tiny app `home` passes, `planted` fails and `download` is broke, in every state. `BROKE` means the run was not checked (the page could not open, or the run threw), and a broke run is never counted as fixed.
 
 | Exit code | Says |
 |---|---|
-| 0 | Every screen passes. |
-| 1 | At least one screen has a fail line that is not known. |
-| 2 | At least one screen is broke, or the settings could not be loaded. |
+| 0 | Every run passes. |
+| 1 | At least one run has a fail line that is not known. |
+| 2 | At least one run is broke, the settings could not be loaded, or a known-fails line names no run. |
 
 ### The ratchet
 

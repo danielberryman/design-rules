@@ -5,12 +5,14 @@ import type { BrowserContext, Route } from 'playwright'
 
 export type AnswerRequest = { method: string; path: string; query: Record<string, string>; accept: string; body?: string }
 export type AnswerReply = { status: number; json?: unknown; body?: string; contentType?: string }
-export type Answer = (request: AnswerRequest) => AnswerReply | undefined | Promise<AnswerReply | undefined>
+/** `sample` is the data of the state being run (undefined when the settings have no samples); never the state's name. */
+export type Answer = (request: AnswerRequest, sample?: unknown) => AnswerReply | undefined | Promise<AnswerReply | undefined>
 
 type Options = {
   build: string
   base: string
   answer: Answer
+  sample?: unknown
   onUnknown: (line: string) => void
   onBlocked: (url: string) => void
 }
@@ -60,7 +62,7 @@ export function harnessPrepare(o: Options): (context: BrowserContext) => Promise
             query: Object.fromEntries(url.searchParams),
             accept,
             body: request.postData() ?? undefined,
-          })
+          }, o.sample)
         } catch (error) {
           return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: String(error) }) })
         }

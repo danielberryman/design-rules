@@ -1,17 +1,19 @@
 // The harness command: one call checks every screen of an app, with no server to start, and answers pass, fail or broke.
-// The fail line format (`<screen> <FAIL line, URL cut> [<variant>]`) is public: known-fails files hold these lines.
+// Each screen runs once per state × theme × width; that run is one result. The line format
+// (`<screen> FAIL|ERROR <finding, URL cut> [<state>, <theme>, <width>]`) is public: known-fails files hold these lines.
 import { readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { format, run, type Config } from '../run.ts'
+import { run, type Config, type Report, type Variant } from '../run.ts'
 import { compareFails } from './ratchet.ts'
+import { STATES } from './samples.ts'
 import { harnessPrepare } from './serve.ts'
 import { loadSettings } from './settings.ts'
 
 export type HarnessResult = { id: string; result: 'pass' | 'fail' | 'broke'; lines: string[] }
 export type HarnessOutcome = { exitCode: 0 | 1 | 2; results: HarnessResult[]; notes: string[] }
 
-const failLines = (name: string, report: string): string[] =>
-  report.split('\n').filter((l) => /^(FAIL|ERROR) /.test(l)).map((l) => `${name} ${l.replace(/\s*https?:\/\/\S+/g, '').trim()}`)
+const cut = (s: string) => s.replace(/\s*https?:\/\/\S+/g, '').trim()
+const RUN_TAG = new RegExp(` \\[(${STATES.join('|')}), [^,\\]]+, \\d+\\]$`)
 
 const isDir = (p: string) => { try { return statSync(p).isDirectory() } catch { return false } }
 
@@ -38,36 +40,56 @@ export async function harness(file: string): Promise<HarnessOutcome> {
   if (!isDir(settings.build)) return { exitCode: 2, results: [], notes: [`build folder not found: ${settings.build}`] }
 
   const known = knownFails(file, notes)
+  // Refused, not guessed: a line from before states cannot say which runs it covers.
+  const old = known.filter((l) => !RUN_TAG.test(l))
+  if (old.length) return { exitCode: 2, results: [], notes: [...notes, ...old.map((l) => `known fail has no [state, theme, width]: ${l}`)] }
   const unknown = new Set<string>()
   const blocked = new Set<string>()
   const results: HarnessResult[] = []
-  const brokeNames = new Set<string>()
+  const broke: [string, string][] = []
   const seen: string[] = []
+  const themes: Variant[] = settings.themes.length ? settings.themes : [{ name: 'default' }]
   for (const screen of settings.screens) {
-    const cfg: Config = {
-      pages: { urls: [settings.base.replace(/\/+$/, '') + screen.path] },
-      widths: settings.widths,
-      variants: settings.themes,
-      match: screen.match,
-      prepare: harnessPrepare({ build: settings.build, base: settings.base, answer: settings.answer, onUnknown: (l) => unknown.add(l), onBlocked: (u) => blocked.add(u) }),
+    for (const { state, sample } of settings.states) {
+      for (const theme of themes) {
+        const cfg: Config = {
+          pages: { urls: [settings.base.replace(/\/+$/, '') + screen.path] },
+          widths: settings.widths,
+          variants: [theme],
+          match: screen.match,
+          prepare: harnessPrepare({ build: settings.build, base: settings.base, answer: settings.answer, sample, onUnknown: (l) => unknown.add(l), onBlocked: (u) => blocked.add(u) }),
+        }
+        let report: Report | undefined
+        let thrown: string | undefined
+        try {
+          report = await run(cfg)
+        } catch (e) {
+          thrown = e instanceof Error ? e.message : String(e)
+        }
+        // run names a variant `<theme> @<width>` when there are several widths; a name it did not make counts at every width.
+        const at = (w: number) => (settings.widths.length > 1 ? `${theme.name} @${w}` : theme.name)
+        const made = settings.widths.map(at)
+        for (const w of settings.widths) {
+          const tag = `[${state}, ${theme.name}, ${w}]`
+          const id = `${screen.name} ${tag}`
+          let lines: string[]
+          if (!report || report.errors.length) {
+            const why = report ? report.errors.map((e) => e.replace(/^\S+ \[[^\]]*\]: /, '')) : [thrown!]
+            lines = why.map((e) => `${screen.name} ERROR ${cut(e)} ${tag}`)
+            broke.push([screen.name, tag])
+            results.push({ id, result: 'broke', lines })
+            continue
+          }
+          const mine = report.failures.filter((f) => f.variant === at(w) || !made.includes(f.variant))
+          lines = [...new Set(mine.map((f) => `${screen.name} FAIL ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`))]
+          seen.push(...lines)
+          results.push({ id, result: compareFails(lines, known).added.length ? 'fail' : 'pass', lines })
+        }
+      }
     }
-    let lines: string[]
-    let broke: boolean
-    try {
-      const report = await run(cfg)
-      lines = failLines(screen.name, format(report))
-      broke = report.errors.length > 0
-    } catch (e) {
-      lines = [`${screen.name} ERROR ${e instanceof Error ? e.message : String(e)}`]
-      broke = true
-    }
-    if (broke) brokeNames.add(screen.name)
-    else seen.push(...lines)
-    const added = compareFails(lines, known).added
-    results.push({ id: screen.name, result: broke ? 'broke' : added.length ? 'fail' : 'pass', lines })
   }
-  // A known line of a screen that broke is not "fixed": the screen was not checked.
-  const live = known.filter((l) => ![...brokeNames].some((n) => l.startsWith(`${n} `)))
+  // A known line of a run that broke is not "fixed": that run was not checked.
+  const live = known.filter((l) => !broke.some(([n, tag]) => l.startsWith(`${n} `) && l.endsWith(` ${tag}`)))
   for (const l of compareFails(seen, live).fixed) notes.push(`fixed: ${l}`)
   for (const l of unknown) notes.push(`unknown: ${l}`)
   for (const u of blocked) notes.push(`blocked: ${u}`)

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { harness } from '../src/harness/index.ts'
+import { STATES } from '../src/harness/samples.ts'
 
 const repo = join(import.meta.dirname, '..')
 const tiny = join(repo, 'examples', 'harness-tiny')
@@ -27,9 +28,30 @@ const cli = (cwd: string, ...args: string[]) => spawnSync('node', [join(repo, 's
 describe('examples/harness-tiny', () => {
   it('EN1A-2: harness() gives pass, fail and broke on the three screens, exit 2', async () => {
     const r = await harness(join(tiny, 'tiny.harness.ts'))
-    expect(r.results.map((x) => [x.id, x.result])).toEqual([['home', 'pass'], ['planted', 'fail'], ['download', 'broke']])
+    const want = { home: 'pass', planted: 'fail', download: 'broke' }
+    expect(r.results.map((x) => [x.id, x.result])).toEqual(
+      Object.entries(want).flatMap(([name, result]) => STATES.map((s) => [`${name} [${s}, default, 1440]`, result])),
+    )
     expect(r.exitCode).toBe(2)
-  }, 60_000)
+  }, 120_000)
+
+  it('EN4A-4: one planted fail per state is caught, and each line names its state', async () => {
+    const r = await harness(join(tiny, 'tiny.harness.ts'))
+    const planted = r.results.filter((x) => x.id.startsWith('planted '))
+    expect(planted.map((x) => x.result)).toEqual(['fail', 'fail', 'fail'])
+    for (const [i, s] of STATES.entries()) {
+      expect(planted[i].lines).toHaveLength(1)
+      expect(planted[i].lines[0]).toMatch(new RegExp(`^planted FAIL .*button-name.* \\[${s}, default, 1440\\]$`))
+    }
+  }, 120_000)
+
+  it('EN4A-4: the README Harness section says how states, themes and widths combine', () => {
+    const readme = readFileSync(join(repo, 'README.md'), 'utf8')
+    const section = readme.slice(readme.indexOf('\n## Harness'), readme.indexOf('\n## Develop'))
+    expect(section).toContain('### States, themes and widths')
+    expect(section).toContain('[tooMuch, dark, 390]')
+    expect(section).toMatch(/\| `samples` \|/)
+  })
 
   it('EN1A-2: ratchet with this tree as main exits 0; with the broke screen left out, exit 1', () => {
     const here = copy()
@@ -43,16 +65,16 @@ describe('examples/harness-tiny', () => {
     withoutBroke(dir)
     const first = await harness(join(dir, 'tiny.harness.ts'))
     expect(first.exitCode).toBe(1)
-    writeFileSync(join(dir, 'known-fails.txt'), first.results[1].lines.join('\n') + '\n')
+    writeFileSync(join(dir, 'known-fails.txt'), first.results.flatMap((x) => x.lines).join('\n') + '\n')
     const second = await harness(join(dir, 'tiny.harness.ts'))
-    expect(second.results.map((x) => x.result)).toEqual(['pass', 'pass'])
+    expect(second.results.map((x) => x.result)).toEqual(Array(6).fill('pass'))
     expect(second.exitCode).toBe(0)
-  }, 60_000)
+  }, 120_000)
 
   it('EN1A-3: the README Harness section holds the example files word for word', () => {
     const readme = readFileSync(join(repo, 'README.md'), 'utf8')
     const section = readme.slice(readme.indexOf('\n## Harness'))
     expect(section.length).toBeGreaterThan(0)
-    for (const f of ['tiny.harness.ts', 'tiny.ratchet.json']) expect(section).toContain(readFileSync(join(tiny, f), 'utf8').trimEnd())
+    for (const f of ['tiny.harness.ts', 'tiny.ratchet.json', 'samples/normal.json']) expect(section).toContain(readFileSync(join(tiny, f), 'utf8').trimEnd())
   })
 })
