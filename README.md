@@ -246,7 +246,7 @@ export default {
   // The app asks one /api path; its text colour comes from the theme being run.
   answer: (request: { path: string }, sample?: unknown, theme?: { name: string }) =>
     request.path === '/api/items'
-      ? { status: 200, json: { ...(sample as { items: string[] }), colour: theme?.name === 'dark' ? '#fff' : '#000' } }
+      ? { status: 200, json: { ...(sample as { items: string[] }), colour: theme?.name === 'dark' ? '#bbb' : '#000' } }
       : undefined,
   screens: [
     // The dark theme plants a wrong text colour; light passes in every state.
