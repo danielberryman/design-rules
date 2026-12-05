@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import type { Variant } from '../run.ts'
 import type { MatchRoles } from '../match.ts'
 
-import type { Answer } from './serve.ts'
+export type Reply = { status: number; json?: unknown; body?: string; contentType?: string }
 
 // RULE: every field a later goal adds (states and samples in G4, the pin in en-1c) must be optional with a default,
 // so a settings file written today still loads (test/fixtures/harness/today.harness.ts must keep loading).
@@ -13,7 +13,7 @@ import type { Answer } from './serve.ts'
 export interface HarnessSettings {
   build: string
   base: string
-  answer: Answer
+  answer: (request: { method: string; path: string; query: Record<string, string>; accept: string; body?: string }) => Reply | undefined | Promise<Reply | undefined>
   screens: { name: string; path: string; match: MatchRoles }[]
   widths: number[]
   themes: Variant[]
