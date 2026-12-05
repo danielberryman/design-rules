@@ -1,8 +1,60 @@
-// stub: loads the default export unchecked
+// harness settings: what to serve and which screens to check. One typed schema; a bad file fails with the field and the file.
+import { resolve, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { resolve } from 'node:path'
-export class SettingsError extends Error {}
-export type HarnessSettings = any
+import type { Variant } from '../run.ts'
+import type { MatchRoles } from '../match.ts'
+
+export type Reply = { status: number; json?: unknown; body?: string; contentType?: string }
+
+// RULE: every field a later goal adds (states and samples in G4, the pin in en-1c) must be optional with a default,
+// so a settings file written today still loads (test/fixtures/harness/today.harness.ts must keep loading).
+// Add each new field to KNOWN below; do not loosen the unknown-field check (a newer file fails on an older build, by design).
+// Only `build` is a folder path, resolved against the settings file's folder; `screens[].path` is a URL path on `base`.
+export interface HarnessSettings {
+  build: string
+  base: string
+  answer: (request: { method: string; path: string; query: Record<string, string>; accept: string; body?: string }) => Reply | undefined | Promise<Reply | undefined>
+  screens: { name: string; path: string; match: MatchRoles }[]
+  widths: number[]
+  themes: Variant[]
+}
+
+export class SettingsError extends Error {
+  constructor(file: string, message: string) {
+    super(`harness settings ${file}: ${message}`)
+    this.name = 'SettingsError'
+  }
+}
+
+const KNOWN = ['build', 'base', 'answer', 'screens', 'widths', 'themes']
+
+// Node strips types from a .ts file on import, so callers need no loader.
 export async function loadSettings(file: string): Promise<HarnessSettings> {
-  return (await import(pathToFileURL(resolve(file)).href)).default
+  if (!file.endsWith('.harness.ts')) throw new SettingsError(file, 'the file name must end in .harness.ts')
+  const abs = resolve(file)
+  const mod: { default?: unknown } = await import(pathToFileURL(abs).href)
+  const raw = mod.default
+  const bad = (m: string) => new SettingsError(file, m)
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw bad('the default export must be an object')
+  const o = raw as Record<string, unknown>
+  for (const k of Object.keys(o)) if (!KNOWN.includes(k)) throw bad(`${k} is not a known field`)
+  for (const k of KNOWN) if (o[k] === undefined) throw bad(`${k} is missing`)
+  if (typeof o.build !== 'string') throw bad('build must be a string')
+  if (typeof o.base !== 'string') throw bad('base must be a string')
+  if (typeof o.answer !== 'function') throw bad('answer must be a function')
+  if (!Array.isArray(o.screens)) throw bad('screens must be an array')
+  if (o.screens.length === 0) throw bad('screens must have at least one screen')
+  const names = new Set<string>()
+  for (const [i, s] of o.screens.entries()) {
+    if (typeof s !== 'object' || s === null || typeof s.name !== 'string' || typeof s.path !== 'string' || typeof s.match !== 'object' || s.match === null) {
+      throw bad(`screens[${i}] must be { name: string, path: string, match: object }`)
+    }
+    if (names.has(s.name)) throw bad(`screens has a duplicate name ${s.name}`)
+    names.add(s.name)
+  }
+  if (!Array.isArray(o.widths)) throw bad('widths must be an array')
+  if (o.widths.length === 0) throw bad('widths must have at least one width')
+  if (!o.widths.every((w) => typeof w === 'number')) throw bad('widths must be numbers')
+  if (!Array.isArray(o.themes)) throw bad('themes must be an array')
+  return { ...(o as unknown as HarnessSettings), build: resolve(dirname(abs), o.build) }
 }
