@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "design-rules/marks@1.0",
+  "title": "design-rules marks table",
+  "description": "One row per claim kind, each hard, soft or free. hard = rule on, soft = warn, free = off.",
+  "type": "object",
+  "required": ["shown", "count", "order", "place", "edge", "width", "side", "pad"],
+  "propertyNames": { "$ref": "#/$defs/kind" },
+  "additionalProperties": { "$ref": "#/$defs/mark" },
+  "$defs": {
+    "kind": { "enum": ["shown", "count", "order", "place", "edge", "width", "side", "pad"] },
+    "mark": { "enum": ["hard", "soft", "free"] }
+  }
+}

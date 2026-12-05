@@ -1,0 +1,10 @@
+{
+  "shown": "hard",
+  "count": "hard",
+  "order": "hard",
+  "place": "free",
+  "edge": "free",
+  "width": "soft",
+  "side": "free",
+  "pad": "soft"
+}
