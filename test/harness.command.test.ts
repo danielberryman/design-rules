@@ -1,6 +1,6 @@
 // The harness command: one call answers pass, fail or broke for each screen, and the exit code says the worst.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { harness } from '../src/harness/index.ts'
@@ -21,7 +21,8 @@ function app(o: { index: string | null; screens?: string[]; known?: string; extr
   const dir = join(tmp, `a${n++}`)
   mkdirSync(join(dir, 'dist'), { recursive: true })
   if (o.index !== null) writeFileSync(join(dir, 'dist', 'index.html'), o.index)
-  const screens = (o.screens ?? ['home']).map((s) => `{ name: '${s}', path: '/', match: {} }`).join(', ')
+  // A screen is 'name' or 'name|path'.
+  const screens = (o.screens ?? ['home']).map((s) => `{ name: '${s.split('|')[0]}', path: '${s.split('|')[1] ?? '/'}', match: {} }`).join(', ')
   writeFileSync(join(dir, 'x.harness.ts'), `export default { build: './dist', base: 'http://app.harness', answer: () => undefined, screens: [${screens}], widths: [390], themes: [], ${o.extra ?? ''} }\n`)
   if (o.known !== undefined) {
     writeFileSync(join(dir, 'known-fails.txt'), o.known)
@@ -54,11 +55,18 @@ describe('harness()', () => {
     expect(r.notes).toContain(`fixed: ${stale}`)
   })
 
-  it('EN1A4-2: a screen whose page cannot open is broke with exit 2, even beside a failing screen', async () => {
+  it('EN1A4-2: a screen whose page cannot open is broke with exit 2', async () => {
     const r = await harness(app({ index: null }))
     expect(r.exitCode).toBe(2)
     expect(r.results[0].result).toBe('broke')
     expect(r.results[0].lines.some((l) => l.startsWith('home ERROR '))).toBe(true)
+  }, 30000)
+
+  it('EN1A4-2: broke beside fail beside pass gives exit 2, each screen its own result', async () => {
+    // A path that moves the host leaves the base origin, so that page is blocked and does not open.
+    const r = await harness(app({ index: BAD, screens: ['bad', 'lost|.elsewhere.test/'] }))
+    expect(r.results.map((x) => [x.id, x.result])).toEqual([['bad', 'fail'], ['lost', 'broke']])
+    expect(r.exitCode).toBe(2)
   }, 30000)
 
   it('EN1A4-2: a settings file that does not load, or a missing build folder, is exit 2 with the reason', async () => {
@@ -84,6 +92,12 @@ describe('harness()', () => {
 describe('types', () => {
   it('EN1A4-4: the settings answer field is the server\'s Answer type', () => {
     expectTypeOf<HarnessSettings['answer']>().toEqualTypeOf<Answer>()
+  })
+
+  it('EN1A4-4: settings.ts imports Answer from serve.ts and keeps no inline copy', () => {
+    const src = readFileSync(join(import.meta.dirname, '../src/harness/settings.ts'), 'utf8')
+    expect(src).toMatch(/import type \{ Answer \} from '\.\/serve\.ts'/)
+    expect(src).not.toMatch(/query: Record<string, string>/)
   })
 })
 
