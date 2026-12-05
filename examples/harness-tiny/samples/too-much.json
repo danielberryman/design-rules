@@ -1,16 +1,16 @@
 {
-  "cards": [
-    "Card 1: a short line about this card.",
-    "Card 2: a short line about this card.",
-    "Card 3: a short line about this card.",
-    "Card 4: a short line about this card.",
-    "Card 5: a short line about this card.",
-    "Card 6: a short line about this card.",
-    "Card 7: a short line about this card.",
-    "Card 8: a short line about this card.",
-    "Card 9: a short line about this card.",
-    "Card 10: a short line about this card.",
-    "Card 11: a short line about this card.",
-    "Card 12: a short line about this card."
+  "items": [
+    "Item 1: a short line about this item.",
+    "Item 2: a short line about this item.",
+    "Item 3: a short line about this item.",
+    "Item 4: a short line about this item.",
+    "Item 5: a short line about this item.",
+    "Item 6: a short line about this item.",
+    "Item 7: a short line about this item.",
+    "Item 8: a short line about this item.",
+    "Item 9: a short line about this item.",
+    "Item 10: a short line about this item.",
+    "Item 11: a short line about this item.",
+    "Item 12: a short line about this item."
   ]
 }

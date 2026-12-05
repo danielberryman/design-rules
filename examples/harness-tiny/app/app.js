@@ -1,5 +1,5 @@
-// Shows the cards /api/cards gives inside the Card, or a line saying there are none.
-fetch('/api/cards').then((r) => r.json()).then(({ cards }) => {
+// Shows the items /api/items gives inside the Card, or a line saying there are none.
+fetch('/api/items').then((r) => r.json()).then(({ items }) => {
   const card = document.querySelector('[data-part="Card"]')
-  card.replaceChildren(...(cards.length ? cards : ['No cards yet.']).map((text) => Object.assign(document.createElement('p'), { textContent: text })))
+  card.replaceChildren(...(items.length ? items : ['No items yet.']).map((text) => Object.assign(document.createElement('p'), { textContent: text })))
 })

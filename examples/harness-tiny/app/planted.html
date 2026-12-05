@@ -8,14 +8,16 @@
   </main>
   <script>
     // Three planted fails, one per state: each is a button with no name, and only that state's data makes it.
-    fetch('/api/cards').then((r) => r.json()).then(({ cards }) => {
+    // Each has its own class (add, item, more), so a report line says which one it is.
+    const button = (className, text = '') => Object.assign(document.createElement('button'), { className, textContent: text })
+    fetch('/api/items').then((r) => r.json()).then(({ items }) => {
       const card = document.querySelector('[data-part="Card"]')
-      // empty: the "add a card" button has no name.
-      if (cards.length === 0) card.append(document.createElement('button'))
-      // normal: each card is a button named by its text, and normal.json has a card with no text.
-      for (const text of cards.slice(0, 5)) card.append(Object.assign(document.createElement('button'), { textContent: text }))
+      // empty: the "add an item" button has no name.
+      if (items.length === 0) card.append(button('add'))
+      // normal: each item is a button named by its text, and normal.json has an item with no text.
+      for (const text of items.slice(0, 5)) card.append(button('item', text))
       // tooMuch: the "show more" button has no name.
-      if (cards.length > 5) card.append(document.createElement('button'))
+      if (items.length > 5) card.append(button('more'))
     })
   </script>
 </body>

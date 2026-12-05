@@ -1,4 +1,5 @@
 // States: each screen runs empty, normal and too full, in each theme and width, and every line names its run.
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -85,9 +86,12 @@ describe('EN4A-1 samples per state', () => {
     expect((await harness(junk.file)).notes[0]).toMatch(/samples\.empty: .*empty\.json is not JSON/)
   })
 
-  it('EN4A-1: the samples shape is read in one place: settings.ts names no state', () => {
-    const src = readFileSync(join(import.meta.dirname, '../src/harness/settings.ts'), 'utf8')
-    expect(src).not.toMatch(/tooMuch|'empty'|'normal'/)
+  it('EN4A-1: the samples shape is read in one place: no tracked source file but samples.ts names a state', () => {
+    const repo = join(import.meta.dirname, '..')
+    const files = execFileSync('git', ['ls-files', 'src'], { cwd: repo, encoding: 'utf8' }).split('\n').filter((f) => f !== '' && f !== 'src/harness/samples.ts')
+    expect(files.length).toBeGreaterThan(5)
+    const naming = files.filter((f) => /\btooMuch\b|['"`](empty|normal)['"`]/.test(readFileSync(join(repo, f), 'utf8')))
+    expect(naming).toEqual([])
   })
 })
 

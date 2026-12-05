@@ -39,10 +39,14 @@ describe('examples/harness-tiny', () => {
     const r = await harness(join(tiny, 'tiny.harness.ts'))
     const planted = r.results.filter((x) => x.id.startsWith('planted '))
     expect(planted.map((x) => x.result)).toEqual(['fail', 'fail', 'fail'])
+    // Each state's planted button has its own class, so a fail that leaked into another state is seen.
+    const marker = { empty: 'button.add', normal: 'button.item', tooMuch: 'button.more' }
     for (const [i, s] of STATES.entries()) {
       const lines = planted[i].lines
       expect(lines.every((l) => l.startsWith('planted FAIL ') && l.endsWith(` [${s}, default, 1440]`)), lines.join('\n')).toBe(true)
-      expect(lines.some((l) => /button-name/.test(l)), lines.join('\n')).toBe(true)
+      const named = lines.filter((l) => /button-name/.test(l))
+      expect(named, lines.join('\n')).toHaveLength(1)
+      expect(named[0], lines.join('\n')).toContain(`axe/button-name: ${marker[s]} [`)
     }
   }, 120_000)
 

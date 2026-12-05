@@ -202,7 +202,7 @@ export default {
   base: 'http://tiny.harness',
   // The app asks one /api path; the reply is the sample of the state being run.
   answer: (request: { path: string }, sample?: unknown) =>
-    request.path === '/api/cards' ? { status: 200, json: sample } : undefined,
+    request.path === '/api/items' ? { status: 200, json: sample } : undefined,
   screens: [
     // Passes in every state: the page has the Card the drawing shows.
     { name: 'home', path: '/', match: { drawing } },
@@ -238,10 +238,10 @@ Each screen runs once for each state × each theme × each width, and each run h
 - **Themes.** Each entry of `themes`, by its `name`. With no themes there is one, `default`.
 - **Widths.** Each entry of `widths`. axe rules run at the first width only, as in the config.
 
-This is `samples/normal.json`. Its second card has no text, so the planted page shows a button with no name; `empty.json` and `too-much.json` plant one fail each the same way:
+This is `samples/normal.json`. Its second item has no text, so the planted page shows an item button with no name (`button.item`). With `empty.json` the planted page shows an unnamed add button (`button.add`), and with `too-much.json` an unnamed show-more button (`button.more`). So each state brings out one fail of its own, and the report line names which one:
 
 ```json
-{ "cards": ["Hello from the card.", ""] }
+{ "items": ["Hello from the card.", ""] }
 ```
 
 ### Known fails

@@ -6,7 +6,7 @@ export default {
   base: 'http://tiny.harness',
   // The app asks one /api path; the reply is the sample of the state being run.
   answer: (request: { path: string }, sample?: unknown) =>
-    request.path === '/api/cards' ? { status: 200, json: sample } : undefined,
+    request.path === '/api/items' ? { status: 200, json: sample } : undefined,
   screens: [
     // Passes in every state: the page has the Card the drawing shows.
     { name: 'home', path: '/', match: { drawing } },
