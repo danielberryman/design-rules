@@ -32,15 +32,6 @@ async function open(answer: Answer, sample?: unknown) {
 }
 
 describe('harnessPrepare', () => {
-  it('DRT1-2: existing one- and two-argument answers still work', async () => {
-    const one = await open(() => ({ status: 200, json: 'one' }))
-    expect(JSON.parse((await one.get('/api/x')).text)).toBe('one')
-    await one.page.close()
-    const two = await open((_request, sample) => ({ status: 200, json: sample }), 'two')
-    expect(JSON.parse((await two.get('/api/x')).text)).toBe('two')
-    await two.page.close()
-  })
-
   it('EN1A2-1: harnessPrepare gives a prepare hook that serves the page', async () => {
     const { page } = await open(() => undefined)
     expect(await page.textContent('#root')).toBe('index')

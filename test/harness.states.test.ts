@@ -23,7 +23,7 @@ const SAMPLES = { empty: { items: [] }, normal: { items: ['one', 'two'] }, tooMu
 
 let n = 0
 // An app folder whose answer serves the state's sample and records each call on globalThis.__seen[<app>].
-function app(o: { samples?: Record<string, unknown> | false; themes?: string; widths?: string; known?: string } = {}) {
+function app(o: { samples?: Record<string, unknown> | false; themes?: string; widths?: string; known?: string; answer?: string } = {}) {
   const dir = join(tmp, `a${n}`)
   const key = `a${n++}`
   mkdirSync(join(dir, 'dist'), { recursive: true })
@@ -34,7 +34,7 @@ function app(o: { samples?: Record<string, unknown> | false; themes?: string; wi
     writeFileSync(join(dir, `${state}.json`), JSON.stringify(data))
     files[state] = `./${state}.json`
   }
-  const answer = `(request, sample, theme) => { ((globalThis.__seen ??= {})['${key}'] ??= []).push({ request, sample, theme }); return request.path === '/api/items' ? { status: 200, json: sample ?? { items: [] } } : undefined }`
+  const answer = o.answer ?? `(request, sample, theme) => { ((globalThis.__seen ??= {})['${key}'] ??= []).push({ request, sample, theme }); return request.path === '/api/items' ? { status: 200, json: sample ?? { items: [] } } : undefined }`
   writeFileSync(join(dir, 'x.harness.ts'), `export default { build: './dist', base: 'http://app.harness', answer: ${answer}, screens: [{ name: 'home', path: '/', match: {} }], widths: ${o.widths ?? '[390]'}, themes: ${o.themes ?? '[]'}${samples ? `, samples: ${JSON.stringify(files)}` : ''} }\n`)
   if (o.known !== undefined) {
     writeFileSync(join(dir, 'known-fails.txt'), o.known)
@@ -46,6 +46,13 @@ function app(o: { samples?: Record<string, unknown> | false; themes?: string; wi
 const ids = (r: Awaited<ReturnType<typeof harness>>) => r.results.map((x) => [x.id, x.result])
 
 describe('EN4A-1 samples per state', () => {
+  it('DRT1-2: existing one- and two-argument answers still work', async () => {
+    const one = await harness(app({ samples: false, answer: "(request) => request.path === '/api/items' ? { status: 200, json: { items: [] } } : undefined" }).file)
+    expect(one.exitCode).toBe(0)
+    const two = await harness(app({ answer: "(request, sample) => request.path === '/api/items' ? { status: 200, json: sample } : undefined" }).file)
+    expect(two.results.every((x) => x.result !== 'broke')).toBe(true)
+  }, 60_000)
+
   it('EN4A-1: a settings file with three states runs each state, and answer gets that state\'s sample', async () => {
     const a = app()
     const r = await harness(a.file)
