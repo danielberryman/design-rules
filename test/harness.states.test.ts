@@ -34,13 +34,13 @@ function app(o: { samples?: Record<string, unknown> | false; themes?: string; wi
     writeFileSync(join(dir, `${state}.json`), JSON.stringify(data))
     files[state] = `./${state}.json`
   }
-  const answer = `(request, sample) => { ((globalThis.__seen ??= {})['${key}'] ??= []).push({ request, sample }); return request.path === '/api/items' ? { status: 200, json: sample ?? { items: [] } } : undefined }`
+  const answer = `(request, sample, theme) => { ((globalThis.__seen ??= {})['${key}'] ??= []).push({ request, sample, theme }); return request.path === '/api/items' ? { status: 200, json: sample ?? { items: [] } } : undefined }`
   writeFileSync(join(dir, 'x.harness.ts'), `export default { build: './dist', base: 'http://app.harness', answer: ${answer}, screens: [{ name: 'home', path: '/', match: {} }], widths: ${o.widths ?? '[390]'}, themes: ${o.themes ?? '[]'}${samples ? `, samples: ${JSON.stringify(files)}` : ''} }\n`)
   if (o.known !== undefined) {
     writeFileSync(join(dir, 'known-fails.txt'), o.known)
     writeFileSync(join(dir, 'x.ratchet.json'), JSON.stringify({ judging: [], knownFails: 'known-fails.txt' }))
   }
-  return { file: join(dir, 'x.harness.ts'), dir, seen: () => ((globalThis as { __seen?: Record<string, { request: object; sample: unknown }[]> }).__seen ?? {})[key] ?? [] }
+  return { file: join(dir, 'x.harness.ts'), dir, seen: () => ((globalThis as { __seen?: Record<string, { request: object; sample: unknown; theme: unknown }[]> }).__seen ?? {})[key] ?? [] }
 }
 
 const ids = (r: Awaited<ReturnType<typeof harness>>) => r.results.map((x) => [x.id, x.result])
@@ -98,6 +98,15 @@ describe('EN4A-1 samples per state', () => {
 })
 
 describe('EN4A-2 state × theme × width', () => {
+  it('DRT1-1: answer gets the running theme on every /api call', async () => {
+    const a = app({ samples: false, themes: "[{ name: 'light' }, { name: 'dark', query: 'palette=dark', globals: { contrast: 'high' } }]" })
+    await harness(a.file)
+    expect(a.seen().map((x) => x.theme)).toEqual([
+      { name: 'light' },
+      { name: 'dark', query: 'palette=dark', globals: { contrast: 'high' } },
+    ])
+  }, 60_000)
+
   it('EN4A-2: two themes and two widths give twelve results for one screen, one per run', async () => {
     const r = await harness(app({ themes: "[{ name: 'light' }, { name: 'dark', query: { theme: 'dark' } }]", widths: '[390, 1280]' }).file)
     const want = ['empty', 'normal', 'tooMuch'].flatMap((s) => ['light', 'dark'].flatMap((t) => [390, 1280].map((w) => `home [${s}, ${t}, ${w}]`)))

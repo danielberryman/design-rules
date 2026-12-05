@@ -15,11 +15,11 @@ afterAll(async () => {
   await browser?.close()
 })
 
-async function open(answer: Answer) {
+async function open(answer: Answer, sample?: unknown) {
   const unknown: string[] = []
   const blocked: string[] = []
   const context = await browser.newContext()
-  await harnessPrepare({ build, base, answer, onUnknown: (l) => unknown.push(l), onBlocked: (u) => blocked.push(u) })(context)
+  await harnessPrepare({ build, base, answer, sample, theme: { name: 'test' }, onUnknown: (l) => unknown.push(l), onBlocked: (u) => blocked.push(u) })(context)
   const page = await context.newPage()
   await page.goto(`${base}/`)
   // The reply of a fetch in the page: status, content type and text.
@@ -32,6 +32,15 @@ async function open(answer: Answer) {
 }
 
 describe('harnessPrepare', () => {
+  it('DRT1-2: existing one- and two-argument answers still work', async () => {
+    const one = await open(() => ({ status: 200, json: 'one' }))
+    expect(JSON.parse((await one.get('/api/x')).text)).toBe('one')
+    await one.page.close()
+    const two = await open((_request, sample) => ({ status: 200, json: sample }), 'two')
+    expect(JSON.parse((await two.get('/api/x')).text)).toBe('two')
+    await two.page.close()
+  })
+
   it('EN1A2-1: harnessPrepare gives a prepare hook that serves the page', async () => {
     const { page } = await open(() => undefined)
     expect(await page.textContent('#root')).toBe('index')
@@ -98,7 +107,7 @@ describe('harnessPrepare', () => {
   it('EN1A2-2: the route itself, given a literal /../ path the browser would have cleaned, never reads outside build', async () => {
     let handler: ((route: Route) => Promise<void>) | undefined
     const context = { addInitScript: async () => {}, route: async (url: string, h: (route: Route) => Promise<void>) => { if (url.startsWith(base)) handler = h } } as unknown as BrowserContext
-    await harnessPrepare({ build, base, answer: () => undefined, onUnknown: () => {}, onBlocked: () => {} })(context)
+    await harnessPrepare({ build, base, answer: () => undefined, theme: { name: 'test' }, onUnknown: () => {}, onBlocked: () => {} })(context)
     let sent: { path?: string } | undefined
     const route = {
       request: () => ({ url: () => `${base}/../harness-secret.txt`, method: () => 'GET', headers: () => ({}), postData: () => null }),
