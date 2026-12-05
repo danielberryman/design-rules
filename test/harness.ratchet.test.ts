@@ -207,6 +207,7 @@ describe('DRF3 the walk skips nested git checkouts', () => {
     plant(main, 'wt', 'folder', [])
     writeFileSync(join(main, 'wt/b.txt'), 'main\n')
     plant(here, 'judged/wt2', 'folder', ['c.txt'])
+    plant(main, 'judged/wt2', 'file', ['e.txt'])
     plant(main, 'judged/wt3', 'file', ['d.txt'])
     expect(ratchet({ hereRoot: here, mainRoot: main })).toEqual([])
   })
