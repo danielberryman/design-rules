@@ -15,7 +15,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --exclude \"**/*.rule.test.*\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -1,6 +1,13 @@
 {
   "mainBranch": "main",
   "setup": [["npm", "ci"], ["mkdir", "-p", "logs"]],
-  "checks": { "S2": ["npm", "test"], "S3": ["npm", "run", "typecheck"] },
+  "steps": {
+    "rule-tests": { "argv": ["{loopPackage}/node_modules/.bin/tsx", "{loopPackage}/lib/ruleTests/run.ts"], "testLock": true }
+  },
+  "checks": {
+    "S1": { "steps": ["rule-tests"] },
+    "S2": ["npm", "test"],
+    "S3": ["npm", "run", "typecheck"]
+  },
   "push": "never"
 }
