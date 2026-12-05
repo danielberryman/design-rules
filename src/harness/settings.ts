@@ -1,7 +1,7 @@
 // harness settings: what to serve and which screens to check. One typed schema; a bad file fails with the field and the file.
 import { resolve, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Variant } from '../run.ts'
+import type { Level, Variant } from '../run.ts'
 import type { MatchRoles } from '../match.ts'
 
 import type { Answer } from './serve.ts'
@@ -19,10 +19,11 @@ export interface HarnessSettings {
   widths: number[]
   themes: Variant[]
   samples?: SampleFiles
+  rules?: Record<string, Level>
 }
 
 /** The settings as loaded: each state to run, with its sample read. */
-export type LoadedSettings = HarnessSettings & { states: StateSample[] }
+export type LoadedSettings = HarnessSettings & { states: StateSample[]; rules: Record<string, Level> }
 
 export class SettingsError extends Error {
   constructor(file: string, message: string) {
@@ -32,7 +33,7 @@ export class SettingsError extends Error {
 }
 
 const REQUIRED = ['build', 'base', 'answer', 'screens', 'widths', 'themes']
-const KNOWN = [...REQUIRED, 'samples']
+const KNOWN = [...REQUIRED, 'samples', 'rules']
 
 // Node strips types from a .ts file on import, so callers need no loader.
 export async function loadSettings(file: string): Promise<LoadedSettings> {
@@ -62,11 +63,14 @@ export async function loadSettings(file: string): Promise<LoadedSettings> {
   if (o.widths.length === 0) throw bad('widths must have at least one width')
   if (!o.widths.every((w) => typeof w === 'number')) throw bad('widths must be numbers')
   if (!Array.isArray(o.themes)) throw bad('themes must be an array')
+  if (o.rules !== undefined && (typeof o.rules !== 'object' || o.rules === null || Array.isArray(o.rules) || !Object.values(o.rules).every((level) => level === 'fail' || level === 'warn' || level === 'off'))) {
+    throw bad('rules must be an object of fail, warn or off levels')
+  }
   let states: StateSample[]
   try {
     states = loadSamples(o.samples, dirname(abs))
   } catch (e) {
     throw bad(e instanceof Error ? e.message : String(e))
   }
-  return { ...(o as unknown as HarnessSettings), build: resolve(dirname(abs), o.build), states }
+  return { ...(o as unknown as HarnessSettings), build: resolve(dirname(abs), o.build), states, rules: (o.rules ?? {}) as Record<string, Level> }
 }

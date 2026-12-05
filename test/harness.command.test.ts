@@ -44,6 +44,12 @@ describe('harness()', () => {
     expect(r.results[0].lines.length).toBeGreaterThan(0)
   })
 
+  it('DRF2-1: passes the shared rule set unchanged to every screen', async () => {
+    const r = await harness(app({ index: OK, screens: ['home', 'other'], extra: "rules: { 'not-a-rule': 'off' }," }))
+    expect(r.results.map((x) => x.result)).toEqual(['broke', 'broke'])
+    expect(r.results.every((x) => x.lines.some((line) => line.includes('rules: no rule has the id not-a-rule')))).toBe(true)
+  })
+
   it('EN1A4-2/3: lines are "<screen> FAIL ..." with no URL; known lines pass; a known line that no longer fails is a note', async () => {
     const first = await harness(app({ index: BAD }))
     const lines = first.results[0].lines
