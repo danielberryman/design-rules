@@ -72,7 +72,8 @@ export function harnessPrepare(o: Options): (context: BrowserContext) => Promise
         o.onUnknown(`${request.method()} ${path}`)
         return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'No answer for this.' }) })
       }
-      return route.fulfill({ path: fileFor(path) })
+      // A build with no readable index.html must fail the page, not leave the request hanging.
+      return route.fulfill({ path: fileFor(path) }).catch(() => route.abort())
     })
   }
 }

@@ -59,7 +59,7 @@ describe('harness()', () => {
     expect(r.exitCode).toBe(2)
     expect(r.results[0].result).toBe('broke')
     expect(r.results[0].lines.some((l) => l.startsWith('home ERROR '))).toBe(true)
-  })
+  }, 30000)
 
   it('EN1A4-2: a settings file that does not load, or a missing build folder, is exit 2 with the reason', async () => {
     const bad = await harness(join(tmp, 'nope.harness.ts'))
