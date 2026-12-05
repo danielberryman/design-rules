@@ -50,6 +50,13 @@ describe('harness()', () => {
     expect(r.results.every((x) => x.lines.some((line) => line.includes('rules: no rule has the id not-a-rule')))).toBe(true)
   })
 
+  it('DRF2-2: off families do not report and a warned rule prints WARN without failing', async () => {
+    const rules = "rules: { components: 'off', page: 'off', screen: 'off', axe: 'off', words: 'off', match: 'off', 'axe/button-name': 'warn' },"
+    const r = await harness(app({ index: BAD, extra: rules }))
+    expect(r).toMatchObject({ exitCode: 0, results: [{ result: 'pass' }] })
+    expect(r.results[0].lines).toEqual([expect.stringMatching(/^home WARN .*axe\/button-name:/)])
+  })
+
   it('EN1A4-2/3: lines are "<screen> FAIL ..." with no URL; known lines pass; a known line that no longer fails is a note', async () => {
     const first = await harness(app({ index: BAD }))
     const lines = first.results[0].lines

@@ -54,6 +54,7 @@ export async function harness(file: string): Promise<HarnessOutcome> {
           widths: settings.widths,
           variants: [theme],
           match: screen.match,
+          rules: settings.rules,
           prepare: harnessPrepare({ build: settings.build, base: settings.base, answer: settings.answer, sample, theme, onUnknown: (l) => unknown.add(l), onBlocked: (u) => blocked.add(u) }),
         }
         let report: Report | undefined
