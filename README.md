@@ -263,17 +263,18 @@ export default {
 }
 ```
 
-Every field but `samples` is required. A bad file stops the run with the field and the file name.
+Every field but `samples` and `rules` is required. A bad file stops the run with the field and the file name.
 
 | Field | Says |
 |---|---|
 | `build` | The folder with the built app (`index.html` and the rest), relative to the settings file. A path with no file in it gets `index.html`. |
 | `base` | The address the app is opened at. Any name works; nothing is served there. |
 | `answer` | Gets `{ method, path, query, accept, body }` for each `/api` request, the sample of the state being run, and the running theme `{ name, query?, globals? }`; it returns `{ status, json }` (or `{ status, body, contentType }`). Returning nothing makes a 404 and a note. |
-| `screens` | One `{ name, path, match }` each: a unique name, a URL path on `base`, and the `match` config for that screen. |
+| `screens` | One `{ name, path, match }` each; use `path: null` with a `why` when a screen is intentionally not built. |
 | `widths` | Page widths in pixels, at least one. |
 | `themes` | Variants (`{ name, query }`), as `variants` in the config. May be empty. |
 | `samples` | Optional. `{ empty, normal, tooMuch }`: one JSON file per state, relative to the settings file. All three or none. |
+| `rules` | Optional. A shared rule set for every routed screen: each rule id or family maps to `fail`, `warn` or `off`. |
 
 ### States, themes and widths
 
