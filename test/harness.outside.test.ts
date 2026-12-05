@@ -34,10 +34,9 @@ describe('EN1C-4 every way out of examples/harness-tiny is blocked', () => {
     const screens = WAYS.map((w) => `{ name: '${w}', path: '/outside/${w}.html', match: {} }`).join(', ')
     writeFileSync(join(dir, 'outside.harness.ts'), `export default { build: './app', base: 'http://tiny.harness', answer: () => undefined, screens: [${screens}], widths: [390], themes: [] }\n`)
     const r = await harness(join(dir, 'outside.harness.ts'))
-    for (const w of WAYS) {
-      const result = r.results.find((x) => x.id.startsWith(`${w} `))
-      expect({ w, result: result?.result, lines: result?.lines }).toEqual({ w, result: 'broke', lines: expect.arrayContaining([expect.stringContaining('blocked outside host: 127.0.0.1')]) })
-    }
+    const got = Object.fromEntries(WAYS.map((w) => { const x = r.results.find((y) => y.id.startsWith(`${w} `)); return [w, { result: x?.result, lines: x?.lines }] }))
+    const want = { result: 'broke', lines: expect.arrayContaining([expect.stringContaining('blocked outside host: 127.0.0.1')]) }
+    expect(got).toEqual(Object.fromEntries(WAYS.map((w) => [w, want])))
     expect(r.receipt.refused).toEqual(['127.0.0.1'])
     expect(r.exitCode).toBe(2)
     expect(heard).toEqual([])

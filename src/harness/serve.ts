@@ -22,20 +22,23 @@ function isFile(path: string): boolean {
   try { return statSync(path).isFile() } catch { return false }
 }
 
-/** The prepare hook: answers every request on `base`. It gets a context already behind the launch-level block. */
-export function harnessPrepare(o: Options): (context: BrowserContext) => Promise<void> {
-  const build = resolve(o.build)
+/** The build file for a URL path: one that decodes to somewhere outside build, or to no file, gets index.html. */
+export function buildFiles(buildDir: string): (path: string) => string {
+  const build = resolve(buildDir)
   const index = resolve(build, 'index.html')
-  const origin = new URL(o.base).origin
-  const baseUrl = o.base.replace(/\/+$/, '')
-
-  // A path that decodes to somewhere outside build, or to no file, gets index.html.
-  const fileFor = (path: string): string => {
+  return (path) => {
     let decoded: string
     try { decoded = decodeURIComponent(path) } catch { return index }
     const file = resolve(build, `.${decoded}`)
     return file.startsWith(build + sep) && isFile(file) ? file : index
   }
+}
+
+/** The prepare hook: answers every request on `base`. It gets a context already behind the launch-level block. */
+export function harnessPrepare(o: Options): (context: BrowserContext) => Promise<void> {
+  const origin = new URL(o.base).origin
+  const baseUrl = o.base.replace(/\/+$/, '')
+  const fileFor = buildFiles(o.build)
 
   return async (context) => {
     // Rules run under tsx, whose keep-names helper rides along in every page.evaluate function.
