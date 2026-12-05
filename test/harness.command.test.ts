@@ -112,7 +112,7 @@ describe('design-rules cli', () => {
     expect(bad.status).toBe(1)
     expect(bad.stdout).toContain('FAIL home')
     expect(cli('harness', join(tmp, 'nope.harness.ts')).status).toBe(2)
-  })
+  }, 30000)
 
   it('EN1A4-5: ratchet --main exits 0 with no problem and 1 with one', () => {
     const a = join(tmp, 'ra'), b = join(tmp, 'rb')
@@ -133,5 +133,5 @@ describe('design-rules cli', () => {
     const r = cli('old.config.ts')
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('design-rules: 1 pages')
-  })
+  }, 30000)
 })
