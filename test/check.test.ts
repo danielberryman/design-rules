@@ -89,7 +89,8 @@ describe('judge', () => {
   })
 })
 
-describe('design-rules check', () => {
+// Each case starts Chromium once or twice through the command.
+describe('design-rules check', { timeout: 30_000 }, () => {
   it('EN5A-2: judges a claims file against a page, exit 1 on a broken hard claim', () => {
     const r = cli('check', put(JSON.stringify(claims({ place: 'hard' }))), beside, '--width', '800')
     expect(r.stderr).toBe('')

@@ -8,7 +8,7 @@ import { validate, type ClaimsFile } from '../src/claims.ts'
 const cli = (...args: string[]) => spawnSync('node', [join(import.meta.dirname, '../src/cli.ts'), ...args], { encoding: 'utf8' })
 const drawing = resolve(import.meta.dirname, 'fixtures', 'match-drawing.html')
 
-describe('design-rules read', () => {
+describe('design-rules read', { timeout: 30_000 }, () => {
   it('EN5A-1: reads a drawing into a valid claims file, the same bytes twice, with each drawn width', () => {
     const a = cli('read', drawing, '--width', '800', '--screen', 'scan')
     expect(a.stderr).toBe('')
