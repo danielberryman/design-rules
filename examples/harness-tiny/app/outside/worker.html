@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Out by worker</title></head>
+<body>
+  <main><h1>Out by worker</h1></main>
+  <script>new Worker(URL.createObjectURL(new Blob(["fetch('http://127.0.0.1:47391/worker').catch(() => {})"], { type: 'text/javascript' })))</script>
+</body>
+</html>
