@@ -79,9 +79,11 @@ export async function harness(file: string): Promise<HarnessOutcome> {
             continue
           }
           const mine = report.failures.filter((f) => f.variant === at(w) || !made.includes(f.variant))
-          lines = [...new Set(mine.map((f) => `${screen.name} FAIL ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`))]
-          seen.push(...lines)
-          results.push({ id, result: compareFails(lines, known).added.length ? 'fail' : 'pass', lines })
+          const failures = mine.map((f) => `${screen.name} FAIL ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`)
+          const warnings = report.warnings.filter((f) => f.variant === at(w) || !made.includes(f.variant)).map((f) => `${screen.name} WARN ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`)
+          lines = [...new Set([...failures, ...warnings])]
+          seen.push(...failures)
+          results.push({ id, result: compareFails(failures, known).added.length ? 'fail' : 'pass', lines })
         }
       }
     }

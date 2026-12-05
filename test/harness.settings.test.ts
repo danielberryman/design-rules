@@ -85,6 +85,13 @@ describe('loadSettings', () => {
     await expect(loadSettings(write({ ...good(), screens: dup }))).rejects.toThrow(/screens.*duplicate/)
   })
 
+  it('DRF2-3: accepts why only for a screen with no path', async () => {
+    const notBuilt = { name: 'settle', path: null, why: 'No route yet', match: {} }
+    await expect(loadSettings(write({ ...good(), screens: [notBuilt] }))).resolves.toMatchObject({ screens: [notBuilt] })
+    await expect(loadSettings(write({ ...good(), screens: [{ name: 'settle', path: null, match: {} }] }))).rejects.toThrow(/screens\[0\]/)
+    await expect(loadSettings(write({ ...good(), screens: [{ name: 'home', path: '/', why: 'not allowed', match: {} }] }))).rejects.toThrow(/screens\[0\]/)
+  })
+
   it('DRF1-5: temp files live under the OS temp folder', () => {
     expect(tmp.startsWith(tmpdir())).toBe(true)
   })
