@@ -9,7 +9,9 @@
     "design-rules": "src/cli.ts"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./claims": "./src/claims.ts",
+    "./schema/claims/1.0/*": "./schema/claims/1.0/*"
   },
   "engines": {
     "node": ">=22.18"
