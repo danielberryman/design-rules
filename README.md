@@ -111,6 +111,10 @@ A drawing is rough, so an order fact (`match/width`, `match/side`, `match/pad`) 
 
 A drawing is checked only at the widths it was drawn for: `widths` in `match` (default `[1440]`). At any other page width the family checks nothing, and the report says so once: `SKIP Main.tagged.dc.html match: not drawn at 390 (drawn at 1440, 1000)`. A SKIP is never a failure.
 
+A part counts as shown only when it is in view, painted and on top. In view: some of it is on the page, and it is not cut away by `clip-path` or by a holder that hides its overflow. Painted: not hidden and not at opacity 0. On top: at one of five points of its visible part, the top element is the part, something inside it, or its holder. A part under the fold counts; the check scrolls to it.
+
+Each match run is two steps: read the drawing into claims, then check the page against those claims. The commands `read` and `check` (under Claims format) run each step on its own.
+
 A fact that follows from a broken place is not checked again, so a part that moved is one line:
 `FAIL <page> Main.tagged.dc.html match/place: ListCard below PageHead in drawing, right of it on page [default @390]`.
 
@@ -222,9 +226,45 @@ that ships, `marks.defaults.json`:
 | soft | width, pad |
 | free | place, edge, side |
 
-Another file, such as a godwit Screen plan, can carry a claims list by naming `design-rules/claims@1.0`.
-`check` reads only that list, never the rest of the file. This is the contract for the reader that splits out of `check` later;
-today `check` reads drawings, not claims files.
+Another file, such as a godwit Screen plan, can carry a claims list in its `claims` key, as an object that names
+the format: `"claims": { "format": "design-rules/claims@1.0", "claims": [...], "marks": {...} }`. `check` reads only
+that object, never the rest of the file. A slot that names any other format is refused.
+
+### Read a drawing
+
+```
+design-rules read <drawing> [--width 1440] [--screen <name>] [--part <Name>] [--state <s>] [--theme <t>] [--band 0.25]
+```
+
+`read` prints the drawing's claims file. Each fact the match rules read from a drawing is one claim, read by code.
+Each shown part also gets a width claim with one part and a number: its drawn width. `check` never judges that claim;
+a part check uses it to size the page. The file sets no marks. Reading the same drawing twice gives the same bytes.
+`--screen` defaults to the drawing's file name.
+
+### Check a page
+
+```
+design-rules check <claims> <page> [--width 1440] [--reasons <file.json>]
+```
+
+`check` judges the page (a file path or a URL) against the claims. Parts are found by `data-part`. When every claim
+has the same `where.part`, only that part is checked, at its drawn width. A claims file that fails the schema, or a
+slot that names another format, exits with 2 and lists each problem.
+
+Each broken claim is one line with the claim, its mark, expected, measured, where (screen, part, state, theme;
+`any` where the claim leaves one open) and the kit part to fix:
+
+```
+FAIL hard place-1a2b3c4d5e6f (ListCard, PageHead): expected below PageHead; measured right of PageHead; where screen scan, part any, state any, theme any; fix ListCard
+```
+
+A broken hard claim fails the run. A broken free claim is not printed. A broken soft claim needs a one-line reason
+from the lane, given in `--reasons` as `{ "<claim id>": "<reason>" }`. With a reason, the line starts with `SOFT`,
+ends with `reason: <reason>` word for word, and does not fail the run: Review reads the reason. With no reason, the
+line ends with `no reason` and fails the run. Exit 0 pass, 1 fail, 2 claims that cannot be read.
+
+From code (`import { derive, judge } from 'design-rules'`): `derive(shape)` gives the claims of a measured drawing, `judge(claims, shape)` gives the lines,
+`failing(lines)` the ones that fail the run. `readDrawing` and `checkPage` do the same on a Playwright page.
 
 ```ts
 import { validate, claimId, markOf, severity } from 'design-rules/claims'

@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url'
 import type { Page } from 'playwright'
 import type { Family, Checked } from './family.ts'
 import { TOL, type Finding, type Rect } from './relations.ts'
+import { claimId, markOf, type Claim, type ClaimsFile, type Mark } from './claims.ts'
 
 export interface MatchPart {
   /** CSS selector in the drawing. Left out: `[data-part="<name>"]`. */
@@ -135,122 +136,249 @@ const PAD_PAIRS = [
   ['top', 'bottom'],
 ] as const
 
-/** Every fact the drawing holds, each checked on the page. Facts that follow from a broken fact are not checked again:
- *  a part that moved is one failure, not one per part inside it. */
-export function compare(drawing: Shape, page: Shape, opts: { band?: number } = {}): Finding[] {
+const SOURCE = { reader: 'design-rules read', by: 'code' } as const
+const many = (k: number) => (k === 0 ? 'none' : k === 1 ? 'one' : 'many')
+const say = (p: Place, o: string) => (p === 'same' ? `the same box as ${o}` : p === 'around' ? `around ${o}` : `${p} ${o}`)
+const sideSay = (x: string) => (x === 'middle' ? 'in the middle of' : `on the ${x} of`)
+const widthWord = (c: Cmp) => (c === '=' ? 'as wide as' : c === '<' ? 'narrower than' : 'wider than')
+const round = (x: number) => Math.round(x * 100) / 100
+
+/** Every fact the drawing holds, as claims (design-rules/claims@1.0), in the order judge checks them: a holder's place
+ *  before the parts it holds. Each shown part's drawn width is a one-part width claim with a number; judge never
+ *  checks it, a part check sizes the page by it. No marks: the table decides. */
+export function derive(drawing: Shape, opts: { where: Claim['where']; band?: number }): ClaimsFile {
   const band = opts.band ?? BAND
-  const out: Finding[] = []
-  const add = (id: (typeof IDS)[number], ok: boolean, got: string) => out.push({ id, n: 'match', says: SAYS[id], ok, got })
-  const count = (s: Shape, n: string) => s.parts[n]?.boxes.length ?? 0
-  const first = (s: Shape, n: string) => s.parts[n]?.boxes[0]
-  const many = (k: number) => (k === 0 ? 'none' : k === 1 ? 'one' : 'many')
+  const claims: Claim[] = []
+  const add = (kind: Claim['kind'], parts: string[], value: Claim['value']) =>
+    claims.push({ kind, parts, value, where: { ...opts.where }, source: { ...SOURCE } })
+  const count = (n: string) => drawing.parts[n]?.boxes.length ?? 0
+  const first = (n: string) => drawing.parts[n]?.boxes[0]
 
   // Names in the drawing's reading order (top, then left); a part the drawing does not show goes last.
   const names = Object.keys(drawing.parts).sort((a, b) => {
-    const ra = first(drawing, a)
-    const rb = first(drawing, b)
+    const ra = first(a)
+    const rb = first(b)
     if (!ra || !rb) return ra ? -1 : rb ? 1 : a.localeCompare(b)
     return ra.top - rb.top || ra.left - rb.left || a.localeCompare(b)
   })
-
-  // Shown and count. A part on neither side's list (no element at all) reads "not there".
-  const live = new Set<string>()
   for (const n of names) {
-    const d = count(drawing, n)
-    const p = count(page, n)
-    const none = (s: Shape) => (s.parts[n]?.boxes.length ?? 0) + (s.parts[n]?.hidden ?? 0) === 0
-    // A name with no element on either side (a tag outside the measured part) says nothing.
-    if (none(drawing) && none(page)) continue
-    const where = (s: Shape, k: number) => (k > 0 ? 'shown' : (s.parts[n]?.hidden ?? 0) > 0 ? 'hidden' : 'not there')
-    const shownOk = d > 0 === p > 0
-    add('match/shown', shownOk, `${n} ${where(drawing, d)} in drawing, ${where(page, p)} on page`)
-    if (d > 0 && p > 0) {
-      live.add(n)
-      add('match/count', many(d) === many(p), `${n} ${many(d)} (${d}) in drawing, ${many(p)} (${p}) on page`)
-    }
+    const d = count(n)
+    add('shown', [n], d > 0 ? 'shown' : (drawing.parts[n]?.hidden ?? 0) > 0 ? 'hidden' : 'not there')
+    if (d > 0) add('count', [n], d)
   }
 
-  // Place: each part against its holder, outer parts first, then against each part with the same holder (its
-  // neighbours). A part that left its holder has moved: the parts it holds move with it, and none of them is checked
-  // against a neighbour, so one move is one line.
-  const shownNames = names.filter((n) => count(drawing, n) > 0)
+  const shownNames = names.filter((n) => count(n) > 0)
   const held = holders(drawing, shownNames)
-  const moved = new Set<string>()
-  const say = (p: Place, o: string) => (p === 'same' ? `the same box as ${o}` : p === 'around' ? `around ${o}` : `${p} ${o}`)
-  const sideSay = (x: string) => (x === 'middle' ? 'in the middle of' : `on the ${x} of`)
-  /** The place fact of sub against obj; true when it holds (or the drawing gives no place). */
-  const place = (sub: string, obj: string): { ok: boolean; want: Place; da: Rect; db: Rect; pa: Rect; pb: Rect } | null => {
-    const da = first(drawing, sub)!
-    const db = first(drawing, obj)!
-    const pa = first(page, sub)!
-    const pb = first(page, obj)!
-    const want = placeOf(da, db)
-    if (want === 'overlaps') return null
-    const got = placeOf(pa, pb)
-    add('match/place', got === want, `${sub} ${say(want, obj)} in drawing, ${say(got, 'it')} on page`)
-    return { ok: got === want, want, da, db, pa, pb }
-  }
-  // Depth first: a holder comes before the parts it holds.
   const depth = (n: string): number => (held.get(n) ? 1 + depth(held.get(n)!) : 0)
   for (const sub of [...shownNames].sort((x, y) => depth(x) - depth(y))) {
     const obj = held.get(sub)
-    if (!obj || !live.has(sub) || !live.has(obj)) continue
-    if (moved.has(obj)) {
-      moved.add(sub)
-      continue
-    }
-    const p = place(sub, obj)
-    if (!p) continue
-    if (!p.ok) {
-      moved.add(sub)
-      continue
-    }
-    if (p.want === 'inside') {
-      const ds = drawnSide(p.da, p.db, band)
-      const ps = sideOf(p.pa, p.pb)
-      if (ds) add('match/side', ds === ps, `${sub} sits ${sideSay(ds)} ${obj} in drawing, ${sideSay(ps)} it on page`)
-    }
+    if (!obj) continue
+    const want = placeOf(first(sub)!, first(obj)!)
+    if (want === 'overlaps') continue
+    add('place', [sub, obj], want)
+    const ds = want === 'inside' && drawnSide(first(sub)!, first(obj)!, band)
+    if (ds) add('side', [sub, obj], ds)
   }
   for (let i = 0; i < shownNames.length; i++) {
     for (let j = 0; j < i; j++) {
       const sub = shownNames[i]
       const obj = shownNames[j]
-      if (held.get(sub) !== held.get(obj) || !live.has(sub) || !live.has(obj) || moved.has(sub) || moved.has(obj)) continue
-      const p = place(sub, obj)
-      if (!p?.ok) continue
-      if ((p.want === 'above' || p.want === 'below') && cmp(p.da.left, p.db.left) === '=') {
-        const c = cmp(p.pa.left, p.pb.left)
-        add('match/edge', c === '=', `${sub} shares its left edge with ${obj} in drawing; on page it starts ${c === '<' ? 'left of' : 'right of'} it`)
-      }
-      if (p.want === 'left of' || p.want === 'right of') {
-        const word = (c: Cmp) => (c === '=' ? 'as wide as' : c === '<' ? 'narrower than' : 'wider than')
-        const dw = clear(width(p.da), width(p.db), band)
-        const pw = cmp(width(p.pa), width(p.pb))
-        if (dw) add('match/width', dw === pw, `${sub} ${word(dw)} ${obj} in drawing, ${word(pw)} it on page`)
-      }
+      if (held.get(sub) !== held.get(obj)) continue
+      const da = first(sub)!
+      const db = first(obj)!
+      const want = placeOf(da, db)
+      if (want === 'overlaps') continue
+      add('place', [sub, obj], want)
+      if ((want === 'above' || want === 'below') && cmp(da.left, db.left) === '=') add('edge', [sub, obj], 'left')
+      const dw = (want === 'left of' || want === 'right of') && clear(width(da), width(db), band)
+      if (dw) add('width', [sub, obj], dw)
     }
   }
-
-  // Pad: each holder against the parts it holds, on both sides, when the holder kept them inside.
   for (const h of shownNames) {
-    if (!live.has(h) || moved.has(h)) continue
-    const kids = shownNames.filter((n) => held.get(n) === h && live.has(n) && !moved.has(n))
-    if (kids.length === 0) continue
-    const dh = first(drawing, h)!
-    const ph = first(page, h)!
-    const inDrawing = kids.flatMap((k) => drawing.parts[k].boxes.filter((r) => within(r, dh)))
-    const onPage = kids.flatMap((k) => page.parts[k].boxes.filter((r) => within(r, ph)))
-    if (inDrawing.length === 0 || onPage.length === 0) continue
-    const dp = pads(dh, inDrawing)
-    const pp = pads(ph, onPage)
-    for (const [x, y] of PAD_PAIRS) {
-      const dc = clear(dp[x], dp[y], band)
-      const pc = cmp(pp[x], pp[y])
-      if (dc) add('match/pad', dc === pc, `${h} pads ${x} ${dc} ${y} in drawing, ${x} ${pc} ${y} on page`)
+    const kids = shownNames.filter((n) => held.get(n) === h)
+    const dh = first(h)!
+    const inside = kids.flatMap((k) => drawing.parts[k].boxes.filter((r) => within(r, dh)))
+    if (inside.length === 0) continue
+    const dp = pads(dh, inside)
+    const pairs = PAD_PAIRS.flatMap(([x, y]) => {
+      const c = clear(dp[x], dp[y], band)
+      return c ? [`${x} ${c} ${y}`] : []
+    })
+    if (pairs.length) add('pad', [h, ...kids], pairs.join(', '))
+  }
+  for (const n of shownNames) add('width', [n], round(width(first(n)!)))
+  return { claims }
+}
+
+/** One judged claim, in the F1 shape. A claim can give more than one line (a pad claim gives one per pair). */
+export interface Line {
+  /** The claim's id (claimId). */
+  claim: string
+  kind: Claim['kind']
+  parts: string[]
+  mark: Mark
+  ok: boolean
+  expected: string
+  measured: string
+  /** Every field filled: 'any' where the claim leaves it open. */
+  where: { screen: string; part: string; state: string; theme: string }
+  /** The kit part to change. */
+  fix: string
+  /** The one sentence the one-step report prints. */
+  text: string
+  /** A broken soft claim's reason, word for word as the caller gave it. */
+  reason?: string
+}
+
+const PAD_SIDE = /^(top|left|right|bottom) ([<=>]) (top|left|right|bottom)$/
+
+/** Each claim checked on the page. A claim's mark is the marks table, then the file's marks. A part that left its
+ *  holder has moved: the claims on the parts it holds are not checked again, so one move is one line. `reasons` maps a
+ *  claim id to the one-line reason for a broken soft claim; `said` names where the claims came from in the text. */
+export function judge(file: ClaimsFile, page: Shape, opts: { reasons?: Record<string, string>; said?: string } = {}): Line[] {
+  const said = opts.said ?? 'plan'
+  const out: Line[] = []
+  const count = (n: string) => page.parts[n]?.boxes.length ?? 0
+  const first = (n: string) => page.parts[n]?.boxes[0]
+  const live = (n: string) => count(n) > 0
+  const moved = new Set<string>()
+  const placed = new Map<string, boolean>()
+  for (const c of file.claims) {
+    const id = claimId(c)
+    const mark = markOf(c, file)
+    const [a, b] = c.parts
+    const push = (ok: boolean, expected: string, measured: string, text: string) => {
+      const given = opts.reasons?.[id]?.trim()
+      const reason = !ok && mark === 'soft' && given && !given.includes('\n') ? opts.reasons![id] : undefined
+      const w = c.where
+      out.push({
+        claim: id,
+        kind: c.kind,
+        parts: c.parts,
+        mark,
+        ok,
+        expected,
+        measured,
+        where: { screen: w.screen, part: w.part ?? 'any', state: w.state ?? 'any', theme: w.theme ?? 'any' },
+        fix: c.kind === 'pad' ? `${a} padding` : a,
+        text,
+        ...(reason === undefined ? {} : { reason }),
+      })
+    }
+    const pair = b !== undefined && live(a) && live(b)
+    const free = (...ns: string[]) => ns.every((n) => !moved.has(n))
+    switch (c.kind) {
+      case 'shown': {
+        const want = c.value === undefined || c.value === true || c.value === 'shown'
+        const word = typeof c.value === 'string' ? c.value : want ? 'shown' : 'not shown'
+        const p = count(a)
+        const hidden = page.parts[a]?.hidden ?? 0
+        if (!want && p + hidden === 0 && c.value === 'not there') break
+        const got = p > 0 ? 'shown' : hidden > 0 ? 'hidden' : 'not there'
+        push(want === p > 0, word, got, `${a} ${word} in ${said}, ${got} on page`)
+        break
+      }
+      case 'count': {
+        const p = count(a)
+        const word = typeof c.value === 'number' ? many(c.value) : String(c.value ?? '')
+        if (!word || (p === 0 && word !== 'none')) break
+        const exp = typeof c.value === 'number' ? `${word} (${c.value})` : word
+        const got = `${many(p)} (${p})`
+        push(word === many(p), exp, got, `${a} ${exp} in ${said}, ${got} on page`)
+        break
+      }
+      case 'order': {
+        if (!c.parts.every(live)) break
+        const got = [...c.parts].sort((x, y) => first(x)!.top - first(y)!.top || first(x)!.left - first(y)!.left)
+        const ok = got.every((n, i) => n === c.parts[i])
+        push(ok, c.parts.join(' then '), got.join(' then '), `${c.parts.join(', ')} in this order in ${said}; on page ${got.join(', ')}`)
+        break
+      }
+      case 'place': {
+        if (!pair) break
+        const want = c.value as Place
+        const holder = want === 'inside'
+        if (holder && moved.has(b)) {
+          moved.add(a)
+          break
+        }
+        if (!holder && !free(a, b)) break
+        const got = placeOf(first(a)!, first(b)!)
+        placed.set(`${a}\n${b}`, got === want)
+        if (holder && got !== want) moved.add(a)
+        push(got === want, say(want, b), say(got, b), `${a} ${say(want, b)} in ${said}, ${say(got, 'it')} on page`)
+        break
+      }
+      case 'side': {
+        if (!pair || !free(a, b) || placed.get(`${a}\n${b}`) === false) break
+        const want = String(c.value)
+        const got = sideOf(first(a)!, first(b)!)
+        push(got === want, `${sideSay(want)} ${b}`, `${sideSay(got)} ${b}`, `${a} sits ${sideSay(want)} ${b} in ${said}, ${sideSay(got)} it on page`)
+        break
+      }
+      case 'edge': {
+        if (!pair || !free(a, b) || placed.get(`${a}\n${b}`) === false) break
+        const got = cmp(first(a)!.left, first(b)!.left)
+        const starts = `starts ${got === '<' ? 'left of' : 'right of'}`
+        push(got === '=', `left edge shared with ${b}`, got === '=' ? `left edge shared with ${b}` : `${starts} ${b}`, `${a} shares its left edge with ${b} in ${said}; on page it ${starts} it`)
+        break
+      }
+      case 'width': {
+        // One part and a number: the drawn width a part check sizes the page by; nothing to judge.
+        if (!pair || !free(a, b) || placed.get(`${a}\n${b}`) === false) break
+        const want = c.value as Cmp
+        const got = cmp(width(first(a)!), width(first(b)!))
+        push(got === want, `${widthWord(want)} ${b}`, `${widthWord(got)} ${b}`, `${a} ${widthWord(want)} ${b} in ${said}, ${widthWord(got)} it on page`)
+        break
+      }
+      case 'pad': {
+        if (!live(a) || moved.has(a)) break
+        const ph = first(a)!
+        const kids = (c.parts.length > 1 ? c.parts.slice(1) : Object.keys(page.parts).filter((n) => n !== a)).filter((n) => live(n) && !moved.has(n))
+        const inside = kids.flatMap((k) => page.parts[k].boxes.filter((r) => within(r, ph)))
+        if (inside.length === 0) break
+        const pp = pads(ph, inside)
+        for (const one of String(c.value ?? '').split(',')) {
+          const m = PAD_SIDE.exec(one.trim())
+          if (!m) continue
+          const [, x, want, y] = m as unknown as [string, keyof typeof pp, Cmp, keyof typeof pp]
+          const got = cmp(pp[x], pp[y])
+          push(got === want, `${x} ${want} ${y}`, `${x} ${got} ${y}`, `${a} pads ${x} ${want} ${y} in ${said}, ${x} ${got} ${y} on page`)
+        }
+        break
+      }
     }
   }
   return out
 }
+
+/** The lines that fail the run: a broken hard claim, and a broken soft claim with no reason. A free claim never fails. */
+export function failing(lines: readonly Line[]): Line[] {
+  return lines.filter((l) => !l.ok && (l.mark === 'hard' || (l.mark === 'soft' && l.reason === undefined)))
+}
+
+/** The broken lines to print, free ones left out: FAIL for a failing line, SOFT for a soft one with its reason. */
+export function formatLines(lines: readonly Line[]): string[] {
+  return lines
+    .filter((l) => !l.ok && l.mark !== 'free')
+    .map((l) => {
+      const w = l.where
+      const body = `${l.claim} (${l.parts.join(', ')}): expected ${l.expected}; measured ${l.measured}; where screen ${w.screen}, part ${w.part}, state ${w.state}, theme ${w.theme}; fix ${l.fix}`
+      if (l.mark === 'hard') return `FAIL hard ${body}`
+      return l.reason === undefined ? `FAIL soft ${body}; no reason` : `SOFT ${body}; reason: ${l.reason}`
+    })
+}
+
+/** The one-step check: judge the page on the claims derive reads from the drawing, as rule findings. */
+export function compare(drawing: Shape, page: Shape, opts: { band?: number } = {}): Finding[] {
+  return findings(judge(derive(drawing, { where: { screen: 'drawing' }, band: opts.band }), page, { said: 'drawing' }))
+}
+
+const findings = (lines: readonly Line[]): Finding[] =>
+  lines.map((l) => {
+    const id = `match/${l.kind}` as (typeof IDS)[number]
+    return { id, n: 'match', says: SAYS[id] ?? '', ok: l.ok, got: l.text }
+  })
 
 // ---- Measuring (runs in the browser) ------------------------------------------------------------------------------
 
@@ -260,12 +388,48 @@ interface Ask {
   scope: string | null
 }
 
-/** Each named part's shown boxes, in document coordinates. Runs inside the page: it imports nothing. */
+/** Each named part's shown boxes, in document coordinates. Runs inside the page: it imports nothing. Shown means in
+ *  view (on the page, not cut away by clip-path or a holder that hides its overflow), painted (not hidden, not
+ *  opacity 0) and on top (some of it not covered by a part that is not its own). The only "shown" check uses. */
 function measure(ask: Ask): Shape {
+  const root = document.documentElement
+  const start = { x: scrollX, y: scrollY }
+  const cut = (s: CSSStyleDeclaration) =>
+    /inset\(\s*50%/.test(s.clipPath) || /rect\(\s*0(px)?[ ,]+0(px)?[ ,]+0(px)?[ ,]+0(px)?\s*\)/.test(s.clip)
+  /** The part of el that is in view, in document coordinates; null when none is. */
+  const inView = (el: Element) => {
+    const r = el.getBoundingClientRect()
+    let v = { top: r.top + scrollY, left: r.left + scrollX, bottom: r.bottom + scrollY, right: r.right + scrollX }
+    for (let e: Element | null = el; e && e !== root && e !== document.body; e = e.parentElement) {
+      const s = getComputedStyle(e)
+      if (cut(s)) return null
+      if (e !== el && (/hidden|clip/.test(s.overflowX) || /hidden|clip/.test(s.overflowY))) {
+        const c = e.getBoundingClientRect()
+        const top = c.top + scrollY + e.clientTop
+        const left = c.left + scrollX + e.clientLeft
+        v = { top: Math.max(v.top, top), left: Math.max(v.left, left), bottom: Math.min(v.bottom, top + e.clientHeight), right: Math.min(v.right, left + e.clientWidth) }
+      }
+    }
+    v = { top: Math.max(v.top, 0), left: Math.max(v.left, 0), bottom: Math.min(v.bottom, root.scrollHeight), right: Math.min(v.right, root.scrollWidth) }
+    return v.bottom - v.top > 0 && v.right - v.left > 0 ? v : null
+  }
+  /** On top: at one of five points of its visible part, the top element is el, inside el, or holds el. */
+  const onTop = (el: Element, v: { top: number; left: number; bottom: number; right: number }) => {
+    const xs = [0.5, 0.25, 0.75, 0.25, 0.75].map((f) => v.left + (v.right - v.left) * f)
+    const ys = [0.5, 0.25, 0.25, 0.75, 0.75].map((f) => v.top + (v.bottom - v.top) * f)
+    return xs.some((x, i) => {
+      const y = ys[i]
+      if (x < scrollX || x >= scrollX + innerWidth || y < scrollY || y >= scrollY + innerHeight) scrollTo(x - innerWidth / 2, y - innerHeight / 2)
+      const hit = document.elementFromPoint(x - scrollX, y - scrollY)
+      return !hit || el.contains(hit) || hit.contains(el)
+    })
+  }
   const shown = (el: Element) => {
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false
     const r = el.getBoundingClientRect()
-    return r.width > 0 && r.height > 0
+    if (!(r.width > 0 && r.height > 0)) return false
+    const v = inView(el)
+    return v !== null && onTop(el, v)
   }
   const box = (el: Element) => {
     const r = el.getBoundingClientRect()
@@ -279,6 +443,7 @@ function measure(ask: Ask): Shape {
     const seen = els.filter(shown)
     parts[name] = { boxes: seen.map(box), hidden: els.length - seen.length }
   }
+  scrollTo(start.x, start.y)
   return { parts }
 }
 
@@ -309,6 +474,64 @@ async function openDrawing(page: Page, url: string, width: number, offline: bool
   return d
 }
 
+const askFor = (names: string[], given: Record<string, MatchPart>, side: 'drawing' | 'page', part?: string): Ask => {
+  const sel = (n: string) => given[n]?.[side] ?? dataPart(n)
+  return { parts: names.map((name) => ({ name, sel: sel(name) })), scope: part ? sel(part) : null }
+}
+
+/** The claims a drawing holds (derive), read in a new tab beside `page` at `width`. Parts: the `parts` map, then
+ *  every data-part name the drawing carries. With `part`, only inside the first shown box of that part. */
+export async function readDrawing(
+  page: Page,
+  drawing: string,
+  opts: { width: number; where: Claim['where']; part?: string; parts?: Record<string, MatchPart>; band?: number; offline?: boolean },
+): Promise<ClaimsFile> {
+  const d = await openDrawing(page, drawingUrl(drawing), opts.width, opts.offline ?? true)
+  try {
+    const given = opts.parts ?? {}
+    const tagged = await d.evaluate(() => [...new Set([...document.querySelectorAll('[data-part]')].map((e) => e.getAttribute('data-part')!))])
+    const names = [...new Set([...Object.keys(given), ...tagged, ...(opts.part ? [opts.part] : [])])]
+    const shape = await d.evaluate(measure, askFor(names, given, 'drawing', opts.part))
+    return derive(shape, { where: opts.part ? { ...opts.where, part: opts.part } : opts.where, band: opts.band })
+  } finally {
+    await d.close()
+  }
+}
+
+/** Every claim judged on `page` as it is now. Parts are found by the `parts` map, else by data-part. When every claim
+ *  is about one part (where.part), only that part is measured, with the page first resized until the part is as
+ *  wide as its drawn width (its one-part width claim); the page's size is put back after. */
+export async function checkPage(
+  page: Page,
+  file: ClaimsFile,
+  opts: { parts?: Record<string, MatchPart>; reasons?: Record<string, string>; said?: string } = {},
+): Promise<Line[]> {
+  const names = [...new Set(file.claims.flatMap((c) => c.parts))]
+  const part = file.claims[0]?.where.part
+  const scoped = part !== undefined && file.claims.every((c) => c.where.part === part) ? part : undefined
+  const ask = askFor(names, opts.parts ?? {}, 'page', scoped)
+  if (!scoped) return judge(file, await page.evaluate(measure, ask), opts)
+  const drawn = file.claims.find((c) => c.kind === 'width' && c.parts.length === 1 && c.parts[0] === scoped && typeof c.value === 'number')
+  const want = drawn?.value as number | undefined
+  const before = page.viewportSize() ?? { width: 1024, height: 800 }
+  try {
+    if (want) {
+      let w = Math.round(want)
+      for (let i = 0; i < 3; i++) {
+        await page.setViewportSize({ width: w, height: before.height })
+        await settle(page)
+        const got = (await page.evaluate(measure, ask)).parts[scoped]?.boxes[0]
+        if (!got || Math.abs(width(got) - want) <= TOL) break
+        w = Math.round(w + want - width(got))
+      }
+    }
+    return judge(file, await page.evaluate(measure, ask), opts)
+  } finally {
+    await page.setViewportSize(before)
+    await settle(page)
+  }
+}
+
 export const matchRules: Family<MatchRoles> = {
   key: 'match',
   defaults: {},
@@ -320,44 +543,15 @@ export const matchRules: Family<MatchRoles> = {
     const pageWidth = page.viewportSize()?.width ?? 1024
     const drawn = roles.widths?.length ? roles.widths : [1440]
     if (!drawn.includes(pageWidth)) return [{ where: label, findings: [], skipped: `not drawn at ${pageWidth} (drawn at ${drawn.join(', ')})` }]
-    const drawing = await openDrawing(page, url, roles.part ? (roles.drawingWidth ?? pageWidth) : pageWidth, roles.offline ?? true)
-    try {
-      // The parts: the config's map, then every data-part name the drawing carries.
-      const given = roles.parts ?? {}
-      const tagged = await drawing.evaluate(() => [...new Set([...document.querySelectorAll('[data-part]')].map((e) => e.getAttribute('data-part')!))])
-      const names = [...new Set([...Object.keys(given), ...tagged, ...(roles.part ? [roles.part] : [])])]
-      const sel = (n: string, side: 'drawing' | 'page') => given[n]?.[side] ?? dataPart(n)
-      const ask = (side: 'drawing' | 'page'): Ask => ({
-        parts: names.map((name) => ({ name, sel: sel(name, side) })),
-        scope: roles.part ? sel(roles.part, side) : null,
-      })
-      const shape = await drawing.evaluate(measure, ask('drawing'))
-
-      // Part level: resize the built page until its part is as wide as the drawn part (the page's own margins kept).
-      let built: Shape
-      if (roles.part) {
-        const want = shape.parts[roles.part]?.boxes[0]
-        const before = page.viewportSize() ?? { width: pageWidth, height: 800 }
-        try {
-          if (want) {
-            let w = Math.round(width(want))
-            for (let i = 0; i < 3; i++) {
-              await page.setViewportSize({ width: w, height: before.height })
-              await settle(page)
-              const got = (await page.evaluate(measure, ask('page'))).parts[roles.part]?.boxes[0]
-              if (!got || Math.abs(width(got) - width(want)) <= TOL) break
-              w = Math.round(w + width(want) - width(got))
-            }
-          }
-          built = await page.evaluate(measure, ask('page'))
-        } finally {
-          await page.setViewportSize(before)
-          await settle(page)
-        }
-      } else built = await page.evaluate(measure, ask('page'))
-      return [{ where: label, findings: compare(shape, built, { band: roles.band }) }]
-    } finally {
-      await drawing.close()
-    }
+    // One step: read the drawing into claims, then check the page against them.
+    const file = await readDrawing(page, roles.drawing, {
+      width: roles.part ? (roles.drawingWidth ?? pageWidth) : pageWidth,
+      where: { screen: label },
+      part: roles.part,
+      parts: roles.parts,
+      band: roles.band,
+      offline: roles.offline,
+    })
+    return [{ where: label, findings: findings(await checkPage(page, file, { parts: roles.parts, said: 'drawing' })) }]
   },
 }
