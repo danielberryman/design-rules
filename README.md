@@ -187,6 +187,74 @@ import { run, format, check } from 'design-rules'
 
 `check(model)` runs the rules on a hand-built measurement, with no browser. The tests in `test/` show how.
 
+## Harness
+
+`design-rules harness <file.harness.ts>` checks every screen of a built app in one call. There is no server to start: the harness answers the app's pages from its build folder, and every `/api` request from your `answer` function. A request to any other origin is blocked and listed as a note. Each screen is run through the match rules against its drawing.
+
+The settings file is plain data and one function. This is `examples/harness-tiny/tiny.harness.ts`:
+
+```ts
+// The settings for the tiny app. Plain data and one function; the harness reads this file and nothing else of the app.
+const drawing = new URL('./drawing.html', import.meta.url).pathname
+
+export default {
+  build: './app',
+  base: 'http://tiny.harness',
+  // The app asks one /api path.
+  answer: (request: { path: string }) =>
+    request.path === '/api/hello' ? { status: 200, json: { text: 'Hello from the card.' } } : undefined,
+  screens: [
+    // Passes: the page has the Card the drawing shows.
+    { name: 'home', path: '/', match: { drawing } },
+    // One planted fail: the Card is missing.
+    { name: 'planted', path: '/planted.html', match: { drawing } },
+    // Broke: the path is a file that downloads, so the page never opens.
+    { name: 'download', path: '/export.bin', match: {} },
+  ],
+  widths: [1440],
+  themes: [],
+}
+```
+
+Every field is required. A bad file stops the run with the field and the file name.
+
+| Field | Says |
+|---|---|
+| `build` | The folder with the built app (`index.html` and the rest), relative to the settings file. A path with no file in it gets `index.html`. |
+| `base` | The address the app is opened at. Any name works; nothing is served there. |
+| `answer` | Gets `{ method, path, query, accept, body }` for each `/api` request and returns `{ status, json }` (or `{ status, body, contentType }`). Returning nothing makes a 404 and a note. |
+| `screens` | One `{ name, path, match }` each: a unique name, a URL path on `base`, and the `match` config for that screen. |
+| `widths` | Page widths in pixels, at least one. |
+| `themes` | Variants (`{ name, query }`), as `variants` in the config. May be empty. |
+
+### Known fails
+
+A fail line is `<screen> FAIL <rule and message>`, with no URL, and a variant at the end when there is one. Lines that are known do not fail a screen. They are listed in a `.ratchet.json` file with the same name as the settings file. This is `tiny.ratchet.json`:
+
+```json
+{ "judging": ["app", "drawing.html"], "knownFails": "known-fails.txt" }
+```
+
+`knownFails` is a text file with one fail line per line (`#` starts a comment). `judging` lists the files and folders that decide the result, besides the settings file and the `.ratchet.json` itself. A known line that no longer fails is printed as a note, so the file can shrink.
+
+### Results and exit codes
+
+Each screen is `PASS`, `FAIL` or `BROKE`. The tiny app has one of each. `BROKE` means the screen was not checked (the page could not open, or the run threw), and a broke screen is never counted as fixed.
+
+| Exit code | Says |
+|---|---|
+| 0 | Every screen passes. |
+| 1 | At least one screen has a fail line that is not known. |
+| 2 | At least one screen is broke, or the settings could not be loaded. |
+
+### The ratchet
+
+```
+design-rules ratchet --main <dir>
+```
+
+Run in an app tree, it checks the judging files (the settings file, the `.ratchet.json`, and each path in `judging`) against the same files in the main tree, which is `--main` or `RULE_MAIN_TREE`. It prints one line per problem and exits 1 if there is any: a judging file changed, a new settings file, or a known fail that main does not have. Otherwise it exits 0. So a branch cannot pass by loosening what judges it; it can only remove known fails.
+
 ## Develop
 
 ```
