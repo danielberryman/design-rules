@@ -187,6 +187,49 @@ import { run, format, check } from 'design-rules'
 
 `check(model)` runs the rules on a hand-built measurement, with no browser. The tests in `test/` show how.
 
+## Claims format
+
+A claims file says what must be true on a screen. Its format is `design-rules/claims@1.0`, a JSON Schema in
+`schema/claims/1.0/claims.schema.json`. design-rules owns this format and depends on nothing outside it.
+
+```json
+{
+  "claims": [
+    { "kind": "place", "parts": ["SaveButton", "ListCard"], "value": "below",
+      "where": { "screen": "items", "state": "normal" }, "source": { "reader": "match", "by": "code" } }
+  ],
+  "marks": { "place": "soft" }
+}
+```
+
+- `kind` is one of: shown, count, order, place, edge, width, side, pad. Any other kind fails.
+- `parts` names the parts. Their order counts: `[A, B]` is not `[B, A]`.
+- `value` (optional) says what the claim holds of its parts, such as `below` or `many`.
+- `where` has a `screen`, and an optional `part`, `state` and `theme`.
+- `source` says who read the claim: a `reader` and `by`, which is `code` or `model`. The file reports this about
+  itself, so it is a record, not a proof.
+
+Nobody writes a claim id. `claimId(claim)` makes it from kind, parts and where, in any key order. Two claims with one
+id fail, even when one was read by code and one by a model: the file keeps only one of them.
+
+Each claim kind has a mark: `hard` (the rule is on), `soft` (it warns) or `free` (it is off). `markOf(claim, file)`
+takes the mark from the file's `marks`, else from the marks table (`schema/claims/1.0/marks.schema.json`). The table
+that ships, `marks.defaults.json`:
+
+| Mark | Kinds |
+|---|---|
+| hard | shown, count, order |
+| soft | width, pad |
+| free | place, edge, side |
+
+Another file, such as a godwit Screen plan, can carry a claims list by naming `design-rules/claims@1.0`.
+`check` reads only that list, never the rest of the file. This is the contract for the reader that splits out of `check` later;
+today `check` reads drawings, not claims files.
+
+```ts
+import { validate, claimId, markOf, severity } from 'design-rules/claims'
+```
+
 ## Harness
 
 `design-rules harness <file.harness.ts>` checks every screen of a built app in one call. There is no server to start: the harness answers the app's pages from its build folder, and every `/api` request from your `answer` function. A request to any other origin is blocked and listed as a note. Each screen is run through the match rules against its drawing.

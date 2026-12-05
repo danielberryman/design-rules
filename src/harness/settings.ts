@@ -8,7 +8,7 @@ import type { Answer } from './serve.ts'
 import { loadSamples, type SampleFiles, type StateSample } from './samples.ts'
 
 // RULE: every field a later goal adds (states and samples in G4, the pin in en-1c) must be optional with a default,
-// so a settings file written today still loads (test/fixtures/harness/today.harness.ts must keep loading).
+// so a settings file written today still loads (test/fixtures/harness/today.settings.txt, copied to a .harness.ts name, must keep loading).
 // Add each new field to KNOWN below; do not loosen the unknown-field check (a newer file fails on an older build, by design).
 // Only `build` is a folder path, resolved against the settings file's folder; `screens[].path` is a URL path on `base`.
 export interface HarnessSettings {

@@ -1,14 +1,14 @@
 // States: each screen runs empty, normal and too full, in each theme and width, and every line names its run.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { harness } from '../src/harness/index.ts'
 import { loadSettings } from '../src/harness/settings.ts'
 
 const root = join(import.meta.dirname, 'fixtures', 'harness')
-mkdirSync(root, { recursive: true })
-const tmp = mkdtempSync(join(root, 'states-'))
+const tmp = mkdtempSync(join(tmpdir(), 'harness-states-'))
 afterAll(() => rmSync(tmp, { recursive: true, force: true }))
 
 // The page lists the items /api/items gives; more than three items adds a button with no name (a planted fail).
@@ -66,7 +66,9 @@ describe('EN4A-1 samples per state', () => {
   }, 60_000)
 
   it('EN4A-1: with no samples a settings file runs once, in normal, with no sample', async () => {
-    const s = await loadSettings(join(root, 'today.harness.ts'))
+    const today = join(tmp, 'today.harness.ts')
+    copyFileSync(join(root, 'today.settings.txt'), today)
+    const s = await loadSettings(today)
     expect(s.states).toEqual([{ state: 'normal', sample: undefined }])
     const r = await harness(app({ samples: false }).file)
     expect(r.results.map((x) => x.id)).toEqual(['home [normal, default, 390]'])
