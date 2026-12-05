@@ -1,15 +1,14 @@
 // The harness command: one call answers pass, fail or broke for each screen, and the exit code says the worst.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { harness } from '../src/harness/index.ts'
 import type { HarnessSettings } from '../src/harness/settings.ts'
 import type { Answer } from '../src/harness/serve.ts'
 
-const root = join(import.meta.dirname, 'fixtures', 'harness')
-mkdirSync(root, { recursive: true })
-const tmp = mkdtempSync(join(root, 'cmd-'))
+const tmp = mkdtempSync(join(tmpdir(), 'harness-cmd-'))
 afterAll(() => rmSync(tmp, { recursive: true, force: true }))
 
 const OK = '<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>Home</h1></main></body></html>'
@@ -78,6 +77,10 @@ describe('harness()', () => {
     const missing = await harness(file)
     expect(missing).toMatchObject({ exitCode: 2, results: [] })
     expect(missing.notes[0]).toContain('build folder not found')
+  })
+
+  it('DRF1-5: temp files live under the OS temp folder', () => {
+    expect(tmp.startsWith(tmpdir())).toBe(true)
   })
 
   it('EN1A4-3: notes hold the server\'s unknown and blocked lines and never change the exit code', async () => {

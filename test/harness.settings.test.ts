@@ -1,12 +1,13 @@
 // harness settings: one typed schema; a missing field fails with its name and the file.
 import { afterAll, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { loadSettings, SettingsError } from '../src/harness/settings.ts'
 
-const root = join(import.meta.dirname, 'fixtures', 'harness')
-mkdirSync(root, { recursive: true })
-const tmp = mkdtempSync(join(root, 'tmp-'))
+// The fixture is kept as .txt so the ratchet does not take it for an app; it is copied to the temp folder to load.
+const today = join(import.meta.dirname, 'fixtures', 'harness', 'today.settings.txt')
+const tmp = mkdtempSync(join(tmpdir(), 'harness-settings-'))
 afterAll(() => rmSync(tmp, { recursive: true, force: true }))
 
 const good = (): Record<string, unknown> => ({
@@ -38,7 +39,9 @@ describe('loadSettings', () => {
   })
 
   it('loads the file written today', async () => {
-    const s = await loadSettings(join(root, 'today.harness.ts'))
+    const file = join(tmp, 'today.harness.ts')
+    copyFileSync(today, file)
+    const s = await loadSettings(file)
     expect(s.base).toBe('http://app.harness')
   })
 
@@ -62,7 +65,9 @@ describe('loadSettings', () => {
   for (const [field, value] of Object.entries(wrong)) {
     it(`names ${field} when it has the wrong type`, async () => {
       const file = write({ ...good(), [field]: value })
-      await expect(loadSettings(file)).rejects.toThrow(new RegExp(`${field} `))
+      const message = await loadSettings(file).then(() => '', (e: Error) => e.message)
+      expect(message).toContain(`harness settings ${file}: `)
+      expect(message).toMatch(new RegExp(`: ${field} `))
     })
   }
 
@@ -71,6 +76,10 @@ describe('loadSettings', () => {
     await expect(loadSettings(write({ ...good(), widths: [] }))).rejects.toThrow(/widths/)
     const dup = [{ name: 'a', path: '/', match: {} }, { name: 'a', path: '/b', match: {} }]
     await expect(loadSettings(write({ ...good(), screens: dup }))).rejects.toThrow(/screens.*duplicate/)
+  })
+
+  it('DRF1-5: temp files live under the OS temp folder', () => {
+    expect(tmp.startsWith(tmpdir())).toBe(true)
   })
 
   it('names a field the schema does not know', async () => {
