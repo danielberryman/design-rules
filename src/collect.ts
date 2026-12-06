@@ -271,7 +271,7 @@ export const componentRules: Family<ComponentRoles[]> = {
     const out = []
     // An empty list is no roles: the default boxes, so the rules never sit unused.
     const list = given.length ? given : DEFAULT_BOXES
-    for (const roles of list) for (const m of await page.evaluate(collect, roles)) out.push({ where: m.where, box: true, findings: check(m.model) })
+    for (const roles of list) for (const m of await page.evaluate(collect, roles)) out.push({ where: m.where, box: true, model: m.model, findings: check(m.model) })
     return out
   },
 }

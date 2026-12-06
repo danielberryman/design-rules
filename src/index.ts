@@ -1,5 +1,6 @@
 // The package's interface: run a config, format the report. Each rule family stays inside its own module.
-export { run, format, type Config, type Variant, type Report, type Failure } from './run.ts'
+export { run, format, type Config, type Variant, type Report, type Failure, type ModelEntry } from './run.ts'
+export { formatModels, readModels, ModelsError, type ModelsFile } from './models.ts'
 export { harness } from './harness/index.ts'
 export { ratchet } from './harness/ratchet.ts'
 export type { HarnessSettings } from './harness/settings.ts'

@@ -1,11 +1,30 @@
 // run: a page that shows Storybook's error display (the story did not draw) is a page that did not open, never a pass.
 // 2026-12-01: hub's StationFrame story showed "Cannot read properties of null" and design-rules gave it 0 fails.
 import { describe, expect, it } from 'vitest'
-import { run } from '../src/run.ts'
+import { run, type Config } from '../src/run.ts'
 
 const page = (body: string) => `data:text/html,${encodeURIComponent(`<!doctype html><body>${body}</body>`)}`
 
 describe('run', () => {
+  it('returns each measured Model only when models are requested', async () => {
+    const url = page('<div class="part" style="box-sizing:border-box;width:120px;padding:10px;border:2px solid;border-radius:8px">Pack</div>')
+    const cfg: Config = {
+      pages: { urls: [url] },
+      variants: [{ name: 'dark' }],
+      components: [{ name: 'Part', box: '.part' }],
+      rules: { page: 'off', screen: 'off', axe: 'off', words: 'off', match: 'off' },
+    }
+    const plain = await run(cfg)
+    expect(plain).not.toHaveProperty('models')
+
+    const measured = await run({ ...cfg, models: true })
+    expect(measured.models).toHaveLength(1)
+    expect(measured.models?.[0]).toMatchObject({ story: url, variant: 'dark', where: 'Part #1' })
+    expect(measured.models?.[0].model.box).toMatchObject({ radius: 8, padLeft: 10, padRight: 10 })
+    const { models: _models, ...same } = measured
+    expect(same).toEqual(plain)
+  })
+
   it('reports a story that shows Storybook\'s error display as not opened', async () => {
     const r = await run({
       pages: { urls: [page('<div class="sb-errordisplay"><h1>Cannot read properties of null</h1></div>')] },
@@ -141,7 +160,7 @@ import { FAMILIES } from '../src/run.ts'
 
 describe('the interface', () => {
   it('exports only run, format, harness and ratchet (and types)', async () => {
-    expect(Object.keys(await import('../src/index.ts')).sort()).toEqual(['format', 'harness', 'ratchet', 'run'])
+    expect(Object.keys(await import('../src/index.ts')).sort()).toEqual(['ModelsError', 'format', 'formatModels', 'harness', 'ratchet', 'readModels', 'run'])
   })
   it('runs one family per config key, each named by its key', () => {
     expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe', 'words', 'match'])

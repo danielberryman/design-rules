@@ -2,7 +2,7 @@
 // It prints only what fails, one line each, so a session that reads the output spends few tokens.
 import { chromium, type BrowserContext, type LaunchOptions, type Page } from 'playwright'
 import { componentRules, type ComponentRoles } from './collect.ts'
-import type { Finding } from './relations.ts'
+import type { Finding, Model } from './relations.ts'
 import { pageRules, type PageRoles } from './page.ts'
 import { screenRules, type ScreenRoles } from './screen.ts'
 import { axeRules } from './axe.ts'
@@ -69,6 +69,8 @@ export interface Config {
   widths?: number[]
   /** Keep only pages whose id or URL holds this text. */
   only?: string
+  /** Retain each component Model in the report for reuse matching. */
+  models?: boolean
 }
 
 export interface Failure {
@@ -185,12 +187,21 @@ export interface Report {
   warnings: Failure[]
   /** Why a family did not check somewhere, each reason once (`<where> <family>: <why>`). Never a failure. */
   skipped?: string[]
+  /** Present only when Config.models is true. */
+  models?: ModelEntry[]
+}
+
+export interface ModelEntry {
+  story: string
+  variant: string
+  where: string
+  model: Model
 }
 
 export async function run(cfg: Config): Promise<Report> {
   const list = await targets(cfg)
   const variants: Variant[] = cfg.variants?.length ? cfg.variants : [{ name: 'default' }]
-  const report: Report = { errors: [], problems: [], pages: list.length, boxes: 0, checks: 0, failures: [], warnings: [], skipped: [] }
+  const report: Report = { errors: [], problems: [], pages: list.length, boxes: 0, checks: 0, failures: [], warnings: [], skipped: [], ...(cfg.models ? { models: [] } : {}) }
   const broke = (e: RunError) => {
     report.problems.push(e)
     report.errors.push(e.page === undefined ? e.message : `${e.page} [${e.variant}]: ${e.message}`)
@@ -282,6 +293,7 @@ export async function run(cfg: Config): Promise<Report> {
                     if (!report.skipped!.includes(why)) report.skipped!.push(why)
                   }
                   if (c.box) report.boxes++
+                  if (cfg.models && c.model) report.models!.push({ story: t.label, variant: name, where: c.where, model: c.model })
                   add(f, c.where, c.findings)
                 }
               }
