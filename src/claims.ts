@@ -108,6 +108,38 @@ export function severity(mark: Mark): 'on' | 'warn' | 'off' {
   return ({ hard: 'on', soft: 'warn', free: 'off' } as const)[mark]
 }
 
+export const FORMAT = 'design-rules/claims@1.0'
+
+/** A claims file that cannot be read: every problem, as validate gives them. */
+export class ClaimsError extends Error {
+  readonly problems: string[]
+  constructor(problems: string[]) {
+    super(problems.join('\n'))
+    this.problems = problems
+  }
+}
+
+/** The claims in a JSON text: a claims file as it is, or the `claims` slot of a file that carries one, such as a
+ *  godwit Screen plan: `{ format, items, source }`, whose `items` are the claims. Nothing else of that file is read.
+ *  Throws a ClaimsError when the slot names another format or the claims fail the schema. */
+export function readClaims(text: string): ClaimsFile {
+  let v: any
+  try {
+    v = JSON.parse(text)
+  } catch (e) {
+    throw new ClaimsError([`/: not JSON (${(e as Error).message})`])
+  }
+  let file = v
+  const slot = v?.claims
+  if (TYPES.object(slot)) {
+    if (slot.format !== FORMAT) throw new ClaimsError([`/claims/format: ${JSON.stringify(slot.format)} is not ${FORMAT}`])
+    file = { claims: slot.items }
+  }
+  const out = validate(file)
+  if (out.length) throw new ClaimsError(out)
+  return file as ClaimsFile
+}
+
 /** The problems with a marks table, as validate gives them. */
 export function validateMarks(table: unknown): string[] {
   return problems(MARKS_SCHEMA, table)

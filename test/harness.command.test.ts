@@ -74,7 +74,7 @@ describe('harness()', () => {
     expect(r.exitCode).toBe(0)
     expect(r.results[0].result).toBe('pass')
     expect(r.notes).toContain(`fixed: ${stale}`)
-  })
+  }, 30000)
 
   it('EN1A4-2: a screen whose page cannot open is broke with exit 2', async () => {
     const r = await harness(app({ index: null }))

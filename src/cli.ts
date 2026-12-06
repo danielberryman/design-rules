@@ -2,9 +2,15 @@
 // design-rules <config.ts> [--only <text>]: checks the pages the config lists. Exit 1 when a rule fails.
 // design-rules harness <file.harness.ts>: checks an app's screens; exit 0 pass, 1 fail, 2 broke.
 // design-rules ratchet [--main <dir>]: checks the judging files match the main tree; exit 1 on any problem.
-// The first argument exactly `harness` or `ratchet` is a sub-command; anything else is a config path.
-import { resolve } from 'node:path'
+// design-rules read <drawing>: prints the drawing's claims file. design-rules check <claims> <page>: judges the page;
+// exit 0 pass, 1 fail, 2 for claims that cannot be read.
+// The first argument exactly `harness`, `ratchet`, `read` or `check` is a sub-command; anything else is a config path.
+import { readFileSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { chromium } from 'playwright'
+import { ClaimsError, readClaims, type ClaimsFile } from './claims.ts'
+import { checkPage, failing, formatLines, readDrawing } from './match.ts'
 import { harness } from './harness/index.ts'
 import { ratchet } from './harness/ratchet.ts'
 import { format, run, type Config } from './run.ts'
@@ -34,6 +40,51 @@ if (args[0] === 'ratchet') {
   const problems = ratchet({ hereRoot: process.cwd(), mainRoot })
   for (const p of problems) console.log(p)
   process.exit(problems.length ? 1 : 0)
+}
+
+/** The value after `--name`, or undefined. */
+const flag = (name: string) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : undefined)
+const plain = (from: number) => args.slice(from).filter((a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--'))
+
+if (args[0] === 'read' || args[0] === 'check') {
+  const [a, b] = plain(1)
+  if (!a || (args[0] === 'check' && !b)) {
+    console.error('usage: design-rules read <drawing> [--width <px>] [--screen <name>] [--part <Name>] [--state <s>] [--theme <t>] [--band <n>]\n       design-rules check <claims> <page> [--width <px>] [--reasons <file.json>]')
+    process.exit(2)
+  }
+  let file: ClaimsFile | undefined
+  let reasons: Record<string, string> | undefined
+  if (args[0] === 'check') {
+    try {
+      file = readClaims(readFileSync(a, 'utf8'))
+      const r = flag('reasons')
+      reasons = r ? JSON.parse(readFileSync(r, 'utf8')) : undefined
+    } catch (e) {
+      console.error(`design-rules check: ${a}: ${e instanceof ClaimsError ? e.problems.join('\n  ') : (e as Error).message}`)
+      process.exit(2)
+    }
+  }
+  const width = Number(flag('width') ?? 1440)
+  const browser = await chromium.launch()
+  try {
+    const page = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage()
+    if (args[0] === 'read') {
+      const where = { screen: flag('screen') ?? basename(a).replace(/\.[^.]*$/, ''), ...(flag('state') ? { state: flag('state')! } : {}), ...(flag('theme') ? { theme: flag('theme')! } : {}) }
+      const band = flag('band') === undefined ? undefined : Number(flag('band'))
+      process.stdout.write(`${JSON.stringify(await readDrawing(page, a, { width, where, part: flag('part'), band }), null, 2)}\n`)
+      process.exitCode = 0
+    } else {
+      await page.goto(/^[a-z][a-z0-9+.-]*:/i.test(b) ? b : pathToFileURL(resolve(b)).href, { waitUntil: 'load' })
+      const lines = await checkPage(page, file!, { reasons })
+      const fails = failing(lines)
+      for (const l of formatLines(lines)) console.log(l)
+      console.log(`design-rules check: ${file!.claims.length} claims, ${lines.length} lines, ${fails.length} fail`)
+      process.exitCode = fails.length ? 1 : 0
+    }
+  } finally {
+    await browser.close()
+  }
+  process.exit(process.exitCode)
 }
 
 const file = args.find((a) => !a.startsWith('--'))
