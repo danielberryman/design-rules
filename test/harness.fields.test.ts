@@ -33,10 +33,11 @@ describe('harness() reads run fields', () => {
     ])
   })
 
-  it('DRF4-1: a finding with no width counts at every width', async () => {
+  // Lane watch, 2026-12-06: 'as today' wins. An axe finding has no width and counts once, at widths[0]; no new known-fails lines.
+  it('DRF4-1: a finding with no width (axe) counts once, at the first width only, as today', async () => {
     fake.report = { ...empty(), failures: [{ page: 'p', variant: 'v', where: 'w', finding }] }
     const r = await harness(app([375, 1024]))
-    expect(r.results.filter((x) => x.id.includes('normal')).map((x) => x.lines)).toEqual([['home FAIL p w gap: tight [normal, default, 375]'], ['home FAIL p w gap: tight [normal, default, 1024]']])
+    expect(r.results.filter((x) => x.id.includes('normal')).map((x) => x.lines)).toEqual([['home FAIL p w gap: tight [normal, default, 375]'], []])
   })
 
   it('DRF4-2: an ERROR line has the message without run\'s prefix, even when the label has a space', async () => {
