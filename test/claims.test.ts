@@ -144,5 +144,7 @@ describe('package', () => {
     const section = readme.split(/^## /m).find((s) => s.startsWith('Claims format\n'))
     expect(section).toMatch(/design-rules\/claims@1\.0/)
     expect(section).toMatch(/`check` reads only/)
+    expect(section).toContain("Use `partMarks` when a live list's changing data makes one part's claim looser than the rest of the screen.")
+    expect(section).toContain('Only the owner sets it, on the judging list.')
   })
 })
