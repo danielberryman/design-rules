@@ -5,7 +5,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, wr
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { harness } from '../src/harness/index.ts'
+import { harness, NO_PIN } from '../src/harness/index.ts'
 
 const repo = resolve(import.meta.dirname, '..')
 const tmp = mkdtempSync(join(tmpdir(), 'harness-pin-'))
@@ -59,6 +59,13 @@ describe('EN1C-2 the backup pin check', () => {
     expect(r.status).toBe(2)
     expect(r.stdout).toContain(`design-rules is at ${head}, the pin names ${other}`)
   }, 60000)
+
+  it('EN1C-2: a .ratchet.json with no pin says the backup check did not run', async () => {
+    const file = app('0'.repeat(40))
+    writeFileSync(file.replace(/\.harness\.ts$/, '.ratchet.json'), JSON.stringify({ judging: [], knownFails: 'known-fails.txt' }))
+    const r = await harness(file)
+    expect(r.notes).toContain(NO_PIN)
+  }, 30000)
 
   it('EN1C-2: a clean copy at the pin runs', () => {
     const { dir, head } = scratch()

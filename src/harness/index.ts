@@ -24,7 +24,8 @@ const RUN_TAG = new RegExp(` \\[(${STATES.join('|')}), [^,\\]]+, \\d+\\]$`)
 const owner = (names: string[], line: string) =>
   names.filter((n) => line.startsWith(`${n} FAIL `) || line.startsWith(`${n} ERROR `)).sort((a, b) => b.length - a.length)[0]
 
-const isDir = (p: string) => { try { return statSync(p).isDirectory() } catch { return false } }
+export const NO_PIN = 'no pin set in the .ratchet.json: the backup pin check did not run'
+const isDir =(p: string) => { try { return statSync(p).isDirectory() } catch { return false } }
 
 type Verdict = Omit<HarnessOutcome, 'receipt'>
 
@@ -50,6 +51,7 @@ async function judge(file: string, at: Here, refused: string[]): Promise<Verdict
   if (!rs.ok && !rs.missing) return { exitCode: 2, results: [], notes: [rs.problem] }
   const pinned = rs.ok && rs.pin ? pinProblem(resolve(rs.pin), at) : null
   if (pinned) return { exitCode: 2, results: [], notes: [pinned] }
+  if (!(rs.ok && rs.pin)) notes.push(NO_PIN)
   const read = rs.ok ? rs.known() : null
   if (read === null) notes.push(`no known fails read from ${rs.ok ? rs.knownFails : rs.json}`)
   const known = read ?? []
