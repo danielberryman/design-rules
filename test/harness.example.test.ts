@@ -13,12 +13,19 @@ const work = mkdtempSync(join(tmpdir(), 'harness-example-'))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
 
 let n = 0
-// A copy of the example, so a run never touches the checked-in files.
-const copy = () => {
+// A copy of the example, so a run never touches the checked-in files. Unpinned, it runs at any design-rules commit
+// (test/harness.pin.test.ts checks the pin).
+const copy = (o: { pinned?: boolean } = {}) => {
   const dir = join(work, `c${n++}`)
   cpSync(tiny, dir, { recursive: true })
+  if (!o.pinned) {
+    const f = join(dir, 'tiny.ratchet.json')
+    const { pin: _, ...rest } = JSON.parse(readFileSync(f, 'utf8'))
+    writeFileSync(f, JSON.stringify(rest))
+  }
   return dir
 }
+const unpinned = () => join(copy(), 'tiny.harness.ts')
 const withoutBroke = (dir: string) => {
   const f = join(dir, 'tiny.harness.ts')
   writeFileSync(f, readFileSync(f, 'utf8').split('\n').filter((l) => !l.includes("name: 'download'")).join('\n'))
@@ -27,7 +34,7 @@ const cli = (cwd: string, ...args: string[]) => spawnSync('node', [join(repo, 's
 
 describe('examples/harness-tiny', () => {
   it('DRT1-3: the planted wrong colour fails in its theme only', async () => {
-    const r = await harness(join(tiny, 'tiny.harness.ts'))
+    const r = await harness(unpinned())
     const home = r.results.filter((x) => x.id.startsWith('home [normal,'))
     expect(home.map((x) => [x.id, x.result])).toEqual([
       ['home [normal, light, 1440]', 'pass'],
@@ -38,7 +45,7 @@ describe('examples/harness-tiny', () => {
   }, 120_000)
 
   it('EN1A-2: harness() gives pass, fail and broke on the three screens, exit 2', async () => {
-    const r = await harness(join(tiny, 'tiny.harness.ts'))
+    const r = await harness(unpinned())
     const want = { home: { light: 'pass', dark: 'fail' }, planted: { light: 'fail', dark: 'fail' }, download: { light: 'broke', dark: 'broke' } }
     expect(r.results.map((x) => [x.id, x.result])).toEqual(
       Object.entries(want).flatMap(([name, results]) => STATES.flatMap((s) => Object.entries(results).map(([theme, result]) => [`${name} [${s}, ${theme}, 1440]`, result]))),
@@ -47,7 +54,7 @@ describe('examples/harness-tiny', () => {
   }, 120_000)
 
   it('EN4A-4: one planted fail per state is caught, and each line names its state', async () => {
-    const r = await harness(join(tiny, 'tiny.harness.ts'))
+    const r = await harness(unpinned())
     const planted = r.results.filter((x) => x.id.startsWith('planted '))
     expect(planted.map((x) => x.result)).toEqual(Array(6).fill('fail'))
     // Each state's planted button has its own class, so a fail that leaked into another state is seen.
@@ -72,7 +79,7 @@ describe('examples/harness-tiny', () => {
   })
 
   it('EN1A-2: ratchet with this tree as main exits 0; with the broke screen left out, exit 1', () => {
-    const here = copy()
+    const here = copy({ pinned: true })
     expect(cli(here, 'ratchet', '--main', tiny).status).toBe(0)
     withoutBroke(here)
     expect(cli(here, 'ratchet', '--main', tiny).status).toBe(1)

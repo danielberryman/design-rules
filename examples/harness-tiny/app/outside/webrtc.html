@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Out by WebRTC</title></head>
+<body>
+  <main><h1>Out by WebRTC</h1></main>
+  <script>
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:47391' }, { urls: 'turn:127.0.0.1:47391?transport=tcp', username: 'u', credential: 'c' }] })
+    pc.createDataChannel('x')
+    pc.createOffer().then((o) => pc.setLocalDescription(o))
+  </script>
+</body>
+</html>

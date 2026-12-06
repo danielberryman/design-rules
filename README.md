@@ -234,7 +234,7 @@ import { validate, claimId, markOf, severity } from 'design-rules/claims'
 
 ## Harness
 
-`design-rules harness <file.harness.ts>` checks every screen of a built app in one call. There is no server to start: the harness answers the app's pages from its build folder, and every `/api` request from your `answer` function. A request to any other origin is blocked and listed as a note. Each screen is run through the match rules against its drawing.
+`design-rules harness <file.harness.ts>` checks every screen of a built app in one call. There is no server to start: the harness answers the app's pages from its build folder, and every `/api` request from your `answer` function. A request to any other host is blocked below the page and makes its run broke (see [What is blocked](#what-is-blocked)). Each screen is run through the match rules against its drawing.
 
 The settings file is plain data and one function. This is `examples/harness-tiny/tiny.harness.ts`:
 
@@ -299,10 +299,10 @@ This is `samples/normal.json`. Its second item has no text, so the planted page 
 A fail line is `<screen> FAIL <rule and message> [<state>, <theme>, <width>]`, with no URL. Lines that are known do not fail their run; a line known for one run says nothing about another. They are listed in a `.ratchet.json` file with the same name as the settings file. This is `tiny.ratchet.json`:
 
 ```json
-{ "judging": ["app", "drawing.html", "samples"], "knownFails": "known-fails.txt" }
+{ "judging": ["app", "drawing.html", "samples"], "knownFails": "known-fails.txt", "pin": "design-rules.pin" }
 ```
 
-`knownFails` is a text file with one fail line per line (`#` starts a comment). `judging` lists the files and folders that decide the result, besides the settings file and the `.ratchet.json` itself. A known line that no longer fails is printed as a note, so the file can shrink. A known line that does not end in `[<state>, <theme>, <width>]` (the form before states) is refused: the harness exits 2 and names the line, since it cannot say which runs the line covers.
+`knownFails` is a text file with one fail line per line (`#` starts a comment). `judging` lists the files and folders that decide the result, besides the settings file, the `.ratchet.json` itself and the `pin` file, which are always judged. A known line that no longer fails is printed as a note, so the file can shrink. A known line that does not end in `[<state>, <theme>, <width>]` (the form before states) is refused: the harness exits 2 and names the line, since it cannot say which runs the line covers.
 
 ### Results and exit codes
 
@@ -312,7 +312,19 @@ Each routed run is `PASS`, `FAIL` or `BROKE`, printed with its screen and run, a
 |---|---|
 | 0 | No routed run fails or breaks; not-built screens do not change the code. |
 | 1 | At least one run has a fail line that is not known. |
-| 2 | At least one run is broke, the settings could not be loaded, or a known-fails line names no run. |
+| 2 | At least one run is broke, the settings could not be loaded, a known-fails line names no run, or design-rules is not clean at the pin. |
+
+After the notes the command prints one receipt line, taken during the run: `RECEIPT design-rules <commit> clean|not clean; refused: <hosts>`. From code it is `receipt` on the outcome, one object with `designRules`, `clean` and `refused`.
+
+### What is blocked
+
+A built page reaches no host but the harness's own made-up `base`. The block is at browser launch, below the page: Chromium starts with `--proxy-server` pointed at a local refuser, with `--proxy-bypass-list=<-loopback>` (so loopback is proxied too) and `--host-resolver-rules` that resolve no name. The refuser answers every connection with a refusal and logs its host. `base` itself is answered inside the browser context and never reaches it. So `fetch`, images and scripts, a WebSocket, a service worker or a dedicated or shared worker's fetch, and `sendBeacon` are all refused and logged. WebRTC sends ICE over UDP outside any proxy, so the browser also starts with `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`; its TURN attempt through the proxy is refused and logged. Service workers need a secure context, so they exist only when `base` is `https://`. A `preconnect` or `dns-prefetch` link opens nothing in the harness's headless Chromium, even with no block; with the block it reaches no host either, so it leaves nothing to log. The block is for the page only: the app's `answer` function runs in the harness's own Node process, outside the browser, so its own `fetch` or sockets pass neither the proxy nor the refuser and never reach the receipt.
+
+Each refused host makes its run `BROKE` with a line `<screen> ERROR blocked outside host: <host> [<state>, <theme>, <width>]`, and goes in the receipt's `refused` list. The proof is the refuser's own log, not a browser event. `examples/harness-tiny/app/outside/` plants one page per way out; `test/harness.outside.test.ts` runs them all and also listens on the outside host, which hears nothing.
+
+### The pin
+
+The pin file holds one design-rules commit hash. The real hold is outside design-rules: the caller runs design-rules from a fresh checkout at that hash, outside the app's write area. The harness checks again, as a backup: when the `.ratchet.json` names a `pin`, a design-rules checkout at another commit, or one whose `git status --porcelain` prints anything, stops the run with exit 2 and says why, before any screen runs. With no `pin` in the `.ratchet.json`, the run goes on and prints `NOTE no pin set in the .ratchet.json: the backup pin check did not run`. The pin file and the `.ratchet.json` are always judged by the ratchet, so a branch can neither edit the pin nor point `pin` at another file. The tiny app's pin names an older commit, so running it from a newer checkout exits 2 at the pin check; its tests run copies without the `pin` field.
 
 ### The ratchet
 

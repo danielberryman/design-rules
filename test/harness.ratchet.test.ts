@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { compareFails, ratchet } from '../src/harness/ratchet.ts'
+import { readRatchetSettings } from '../src/harness/ratchetSettings.ts'
 
 const fx = resolve(import.meta.dirname, 'fixtures/ratchet')
 const mainRoot = join(fx, 'main')
@@ -165,6 +166,31 @@ describe('DRF1-2 one reader for ratchet settings', () => {
     const main = branch(), here = branch()
     writeFileSync(join(main, 'app.ratchet.json'), '{ "knownFails": "known-fails.txt" }\n')
     expect(ratchet({ hereRoot: here, mainRoot: main })).toEqual(['bad ratchet json: app.ratchet.json'])
+  })
+})
+
+describe('EN1C-3 the pin file is judged', () => {
+  const pinned = () => {
+    const dir = branch()
+    writeFileSync(join(dir, 'app.ratchet.json'), JSON.stringify({ judging: ['judged'], knownFails: 'known-fails.txt', pin: 'design-rules.pin' }))
+    writeFileSync(join(dir, 'design-rules.pin'), `${'a'.repeat(40)}\n`)
+    return dir
+  }
+  it('EN1C-3: a branch that edits the pin file is refused, though judging leaves it out', () => {
+    const main = pinned(), here = pinned()
+    expect(ratchet({ hereRoot: here, mainRoot: main })).toEqual([])
+    writeFileSync(join(here, 'design-rules.pin'), `${'b'.repeat(40)}\n`)
+    expect(ratchet({ hereRoot: here, mainRoot: main })).toEqual(['judging file changed: design-rules.pin'])
+  })
+  it('EN1C-3: the reader adds the pin to judging once, and a pin that is not a string is a bad ratchet json', () => {
+    const dir = pinned()
+    const rs = readRatchetSettings('app.harness.ts', dir)
+    expect(rs.ok && rs.judging).toEqual(['judged', 'design-rules.pin'])
+    writeFileSync(join(dir, 'app.ratchet.json'), JSON.stringify({ judging: ['design-rules.pin'], knownFails: 'known-fails.txt', pin: 'design-rules.pin' }))
+    const again = readRatchetSettings('app.harness.ts', dir)
+    expect(again.ok && again.judging).toEqual(['design-rules.pin'])
+    writeFileSync(join(dir, 'app.ratchet.json'), JSON.stringify({ judging: [], knownFails: 'known-fails.txt', pin: 7 }))
+    expect(readRatchetSettings('app.harness.ts', dir).ok).toBe(false)
   })
 })
 
