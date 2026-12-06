@@ -194,10 +194,12 @@ describe('EN1C-3 the pin file is judged', () => {
   })
   it('DRF4-3: a missing ratchet json has its own message and kind, apart from a bad one', () => {
     const dir = pinned()
+    rmSync(join(dir, 'app.ratchet.json'))
+    const missing = readRatchetSettings('app.harness.ts', dir)
+    expect(!missing.ok && missing.problem).toBe('no ratchet json: app.ratchet.json')
+    expect(missing).toMatchObject({ ok: false, kind: 'missing' })
     writeFileSync(join(dir, 'app.ratchet.json'), '{ nope')
     expect(readRatchetSettings('app.harness.ts', dir)).toMatchObject({ ok: false, kind: 'bad', problem: 'bad ratchet json: app.ratchet.json' })
-    rmSync(join(dir, 'app.ratchet.json'))
-    expect(readRatchetSettings('app.harness.ts', dir)).toMatchObject({ ok: false, kind: 'missing', problem: 'no ratchet json: app.ratchet.json' })
   })
 })
 
