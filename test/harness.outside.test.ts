@@ -5,6 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { harness } from '../src/harness/index.ts'
 
@@ -32,15 +33,29 @@ describe('EN1C-4 every way out of examples/harness-tiny is blocked', () => {
     const dir = join(work, 'tiny')
     cpSync(tiny, dir, { recursive: true })
     const screens = WAYS.map((w) => `{ name: '${w}', path: '/outside/${w}.html', match: {} }`).join(', ')
-    writeFileSync(join(dir, 'outside.harness.ts'), `export default { build: './app', base: 'http://tiny.harness', answer: () => undefined, screens: [${screens}], widths: [390], themes: [] }\n`)
+    // https, so the service worker has the secure context it needs to exist at all.
+    writeFileSync(join(dir, 'outside.harness.ts'), `export default { build: './app', base: 'https://tiny.harness', answer: () => undefined, screens: [${screens}], widths: [390], themes: [] }\n`)
     const r = await harness(join(dir, 'outside.harness.ts'))
     const got = Object.fromEntries(WAYS.map((w) => { const x = r.results.find((y) => y.id.startsWith(`${w} `)); return [w, { result: x?.result, lines: x?.lines }] }))
-    const want = { result: 'broke', lines: expect.arrayContaining([expect.stringContaining('blocked outside host: 127.0.0.1')]) }
-    expect(got).toEqual(Object.fromEntries(WAYS.map((w) => [w, want])))
+    const refused = { result: 'broke', lines: expect.arrayContaining([expect.stringContaining('blocked outside host: 127.0.0.1')]) }
+    // Preconnect opens nothing in this browser even unblocked (next test), so there is no attempt to log: only the listener checks it.
+    expect(got).toEqual(Object.fromEntries(WAYS.map((w) => [w, w === 'preconnect' ? { result: 'pass', lines: [] } : refused])))
     expect(r.receipt.refused).toEqual(['127.0.0.1'])
     expect(r.exitCode).toBe(2)
     expect(heard).toEqual([])
   }, 120_000)
+
+  it('EN1C-4: with no block at all, the preconnect page opens no connection to the outside host either', async () => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage()
+      await page.setContent(readFileSync(join(tiny, 'app', 'outside', 'preconnect.html'), 'utf8'))
+      await page.waitForTimeout(2000)
+    } finally {
+      await browser.close()
+    }
+    expect(heard).toEqual([])
+  }, 30_000)
 
   it('EN1C-4: the pin file names one commit hash and tiny.ratchet.json names it', () => {
     expect(readFileSync(join(tiny, 'design-rules.pin'), 'utf8')).toMatch(/^[0-9a-f]{40}\n$/)

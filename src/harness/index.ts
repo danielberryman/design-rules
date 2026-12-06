@@ -58,7 +58,7 @@ async function judge(file: string, at: Here, refused: string[]): Promise<Verdict
   if (old.length) return { exitCode: 2, results: [], notes: [...notes, ...old.map((l) => `known fail has no [state, theme, width]: ${l}`)] }
   let refuser: Refuser
   try {
-    refuser = await startRefuser(settings.base, settings.build)
+    refuser = await startRefuser(settings.base)
   } catch (e) {
     return { exitCode: 2, results: [], notes: [...notes, `the refuser did not start: ${e instanceof Error ? e.message : String(e)}`] }
   }

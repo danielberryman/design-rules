@@ -6,10 +6,8 @@ import { startRefuser } from '../src/harness/refuser.ts'
 import { harnessPrepare } from '../src/harness/serve.ts'
 
 const build = join(import.meta.dirname, '..', 'examples', 'harness-tiny', 'app')
-const base = 'http://tiny.harness'
-
-async function visit(path: string, inPage: string) {
-  const refuser = await startRefuser(base, build)
+async function visit(base: string, path: string, inPage: string) {
+  const refuser = await startRefuser(base)
   const browser = await chromium.launch(refuser.launch)
   try {
     const context = await browser.newContext()
@@ -27,13 +25,13 @@ async function visit(path: string, inPage: string) {
 }
 
 describe('EN1C-1 the refuser', () => {
-  it('EN1C-1: base is a secure context, so a service worker registers, and its outside fetch is refused and logged', async () => {
-    const r = await visit('/outside/service-worker.html', `(async () => ({ secure: isSecureContext, sw: typeof navigator.serviceWorker, reg: await Promise.race([navigator.serviceWorker?.ready.then(() => 'ready', (e) => String(e)), new Promise((ok) => setTimeout(() => ok('timeout'), 3000))]) }))()`)
-    expect(r).toEqual({ seen: { secure: true, sw: 'object', reg: 'ready' }, refused: ['127.0.0.1'] })
+  it('EN1C-1: on an https base a service worker runs, and its outside fetch is refused and logged', async () => {
+    const r = await visit('https://tiny.harness', '/outside/service-worker.html', `(async () => ({ secure: isSecureContext, reg: await Promise.race([navigator.serviceWorker.ready.then(() => 'ready', (e) => String(e)), new Promise((ok) => setTimeout(() => ok('timeout'), 3000))]) }))()`)
+    expect(r).toEqual({ seen: { secure: true, reg: 'ready' }, refused: ['127.0.0.1'] })
   }, 30000)
 
-  it('EN1C-1: a preconnect link is refused and logged', async () => {
-    const r = await visit('/outside/preconnect.html', `document.querySelectorAll('link').length`)
-    expect(r).toEqual({ seen: 2, refused: ['127.0.0.1'] })
+  it('EN1C-1: on an http base there is no service worker, so that way out does not exist', async () => {
+    const r = await visit('http://tiny.harness', '/outside/service-worker.html', `typeof navigator.serviceWorker`)
+    expect(r).toEqual({ seen: 'undefined', refused: [] })
   }, 30000)
 })
