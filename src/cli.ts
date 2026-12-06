@@ -6,7 +6,7 @@
 // writes the styles diff from the same pass. design-rules check <claims> <page>: judges the page;
 // exit 0 pass, 1 fail, 2 for claims that cannot be read.
 // design-rules project <folder>: prints the project file of a folder of drawings, a proposal (src/project.ts).
-// The first argument exactly `harness`, `ratchet`, `read`, `check` or `project` is a sub-command; else a config path.
+// The first argument exactly `harness`, `ratchet`, `read`, `check`, `models` or `project` is a sub-command; else a config path.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -18,6 +18,7 @@ import { draftStyles } from './styles/index.ts'
 import { harness } from './harness/index.ts'
 import { ratchet } from './harness/ratchet.ts'
 import { format, run, type Config } from './run.ts'
+import { formatModels } from './models.ts'
 
 const args = process.argv.slice(2)
 
@@ -97,6 +98,20 @@ if (args[0] === 'read' || args[0] === 'check') {
   process.exit(process.exitCode)
 }
 
+if (args[0] === 'models') {
+  const config = plain(1)[0]
+  const out = flag('out')
+  if (!config || !out) {
+    console.error('usage: design-rules models <config.ts> --out <file>')
+    process.exit(2)
+  }
+  const cfg = (await import(pathToFileURL(resolve(config)).href)).default as Config
+  const report = await run({ ...cfg, models: true })
+  writeFileSync(out, formatModels(report))
+  console.log(format(report))
+  process.exit(report.failures.length || report.errors.length ? 1 : 0)
+}
+
 if (args[0] === 'project') {
   const [folder] = plain(1)
   if (!folder) {
@@ -110,7 +125,7 @@ if (args[0] === 'project') {
 const file = args.find((a) => !a.startsWith('--'))
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined
 if (!file) {
-  console.error('usage: design-rules <config.ts> [--only <text in a page id or URL>] | harness <file> | ratchet [--main <dir>]')
+  console.error('usage: design-rules <config.ts> [--only <text in a page id or URL>] | models <config.ts> --out <file> | project <folder> [--width <px>] | harness <file> | ratchet [--main <dir>]')
   process.exit(2)
 }
 const cfg = (await import(pathToFileURL(resolve(file)).href)).default as Config

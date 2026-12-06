@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "design-rules.models/1.0",
+  "title": "design-rules measured Models",
+  "description": "Component Models measured by a design-rules CLI run. Numbers are rounded to one tenth of a CSS pixel when the file is written.",
+  "type": "object",
+  "required": ["format", "models"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "design-rules.models/1.0" },
+    "models": { "type": "array", "items": { "$ref": "#/$defs/entry" } }
+  },
+  "$defs": {
+    "rect": {
+      "type": "object",
+      "required": ["top", "left", "bottom", "right"],
+      "additionalProperties": false,
+      "properties": {
+        "top": { "type": "number" },
+        "left": { "type": "number" },
+        "bottom": { "type": "number" },
+        "right": { "type": "number" }
+      }
+    },
+    "box": {
+      "type": "object",
+      "required": ["outer", "inner", "radius", "padLeft", "padRight"],
+      "additionalProperties": false,
+      "properties": {
+        "outer": { "$ref": "#/$defs/rect" },
+        "inner": { "$ref": "#/$defs/rect" },
+        "radius": { "type": "number" },
+        "padLeft": { "type": "number" },
+        "padRight": { "type": "number" },
+        "heightFrom": { "enum": ["content", "layout", "page"] }
+      }
+    },
+    "row": {
+      "type": "object",
+      "required": ["rect", "text", "lines"],
+      "additionalProperties": false,
+      "properties": {
+        "rect": { "$ref": "#/$defs/rect" },
+        "text": { "$ref": "#/$defs/rect" },
+        "lines": { "type": "number" },
+        "trimmed": { "type": "boolean" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["top", "left", "bottom", "right"],
+      "additionalProperties": false,
+      "properties": {
+        "top": { "type": "number" },
+        "left": { "type": "number" },
+        "bottom": { "type": "number" },
+        "right": { "type": "number" },
+        "end": { "type": "boolean" }
+      }
+    },
+    "rounded": {
+      "type": "object",
+      "required": ["name", "rect", "radius"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "rect": { "$ref": "#/$defs/rect" },
+        "radius": { "type": "number" }
+      }
+    },
+    "outside": {
+      "type": "object",
+      "required": ["part", "holder", "by"],
+      "additionalProperties": false,
+      "properties": {
+        "part": { "type": "string", "minLength": 1 },
+        "holder": { "type": "string", "minLength": 1 },
+        "by": { "type": "number" }
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": ["box", "heading", "rows", "texts", "rounded"],
+      "additionalProperties": false,
+      "properties": {
+        "box": { "$ref": "#/$defs/box" },
+        "heading": { "anyOf": [{ "$ref": "#/$defs/rect" }, { "type": "null" }] },
+        "rows": { "type": "array", "items": { "$ref": "#/$defs/row" } },
+        "texts": { "type": "array", "items": { "$ref": "#/$defs/edge" } },
+        "rounded": { "type": "array", "items": { "$ref": "#/$defs/rounded" } },
+        "outside": { "type": "array", "items": { "$ref": "#/$defs/outside" } }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["story", "variant", "where", "model"],
+      "additionalProperties": false,
+      "properties": {
+        "story": { "type": "string", "minLength": 1 },
+        "variant": { "type": "string", "minLength": 1 },
+        "where": { "type": "string", "minLength": 1 },
+        "model": { "$ref": "#/$defs/model" }
+      }
+    }
+  }
+}
