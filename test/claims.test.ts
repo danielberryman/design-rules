@@ -11,6 +11,7 @@ const { claimId, markOf, severity, DEFAULT_MARKS } = claims as any
 const root = resolve(import.meta.dirname, '..')
 const schema = JSON.parse(readFileSync(resolve(root, 'schema/claims/1.0/claims.schema.json'), 'utf8'))
 const fixture = () => JSON.parse(readFileSync(resolve(import.meta.dirname, 'fixtures/claims/list-save.claims.json'), 'utf8'))
+const twoLists = () => JSON.parse(readFileSync(resolve(import.meta.dirname, 'fixtures/claims/two-lists.claims.json'), 'utf8'))
 
 describe('claims format', () => {
   it('passes the worked list screen with a Save button', () => {
@@ -47,6 +48,22 @@ describe('claims format', () => {
     const f = fixture()
     f.marks.colour = 'hard'
     expect(validate(f)).toEqual(['/marks/colour: "colour" is not one of shown, count, order, place, edge, width, side, pad'])
+  })
+
+  it('accepts part marks and reports their invalid kinds and marks at the nested path', () => {
+    expect(validate(twoLists())).toEqual([])
+    const badKind = twoLists()
+    badKind.partMarks.pactList.colour = 'hard'
+    expect(validate(badKind)).toEqual([
+      '/partMarks/pactList/colour: "colour" is not one of shown, count, order, place, edge, width, side, pad',
+    ])
+    const badMark = twoLists()
+    badMark.partMarks.pactList.count = 'strict'
+    expect(validate(badMark)).toEqual(['/partMarks/pactList/count: "strict" is not one of hard, soft, free'])
+  })
+
+  it('keeps a 1.0 file without part marks valid', () => {
+    expect(validate(fixture())).toEqual([])
   })
 })
 
@@ -89,6 +106,25 @@ describe('marks', () => {
     expect(['shown', 'width', 'edge', 'place', 'side'].map(mark)).toEqual(['hard', 'soft', 'free', 'soft', 'hard'])
     expect(markOf(f.claims[0], f, { ...DEFAULT_MARKS, shown: 'free' })).toBe('free')
     expect((['hard', 'soft', 'free'] as const).map(severity)).toEqual(['on', 'warn', 'off'])
+  })
+
+  it('frees only the pact list count while its other claims and the other list count stay hard', () => {
+    const f = twoLists()
+    const marked = (kind: string, part: string) => markOf(
+      f.claims.find((c: { kind: string; parts: string[] }) => c.kind === kind && c.parts.includes(part)),
+      f,
+    )
+    expect(marked('count', 'pactList')).toBe('free')
+    expect(marked('count', 'watchList')).toBe('hard')
+    expect(marked('shown', 'pactList')).toBe('hard')
+    expect(marked('order', 'pactList')).toBe('hard')
+  })
+
+  it('uses the strictest mark across every named part, including an unmarked part', () => {
+    const f = twoLists()
+    expect(markOf({ ...f.claims[0], parts: ['pactList', 'unmarkedHeading'] }, f)).toBe('hard')
+    f.partMarks.unmarkedHeading = { count: 'soft' }
+    expect(markOf({ ...f.claims[0], parts: ['pactList', 'unmarkedHeading'] }, f)).toBe('soft')
   })
 
   it('keeps the kind list in code the same as the schema', () => {

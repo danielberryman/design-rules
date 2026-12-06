@@ -1,0 +1,9 @@
+{
+  "claims": [
+    { "kind": "count", "parts": ["pactList"], "value": "many", "where": { "screen": "dragon-scales" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "count", "parts": ["watchList"], "value": "many", "where": { "screen": "dragon-scales" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "shown", "parts": ["pactList"], "where": { "screen": "dragon-scales" }, "source": { "reader": "match", "by": "code" } },
+    { "kind": "order", "parts": ["pactList", "pactRow"], "where": { "screen": "dragon-scales" }, "source": { "reader": "match", "by": "code" } }
+  ],
+  "partMarks": { "pactList": { "count": "free" } }
+}
