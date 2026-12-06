@@ -11,6 +11,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./claims": "./src/claims.ts",
+    "./derive": "./src/derive.ts",
     "./schema/claims/1.0/*": "./schema/claims/1.0/*",
     "./schema/models/1.0/*": "./schema/models/1.0/*"
   },
