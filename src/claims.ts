@@ -108,10 +108,10 @@ export function markOf(
   const fallback = file.marks?.[claim.kind] ?? table[claim.kind]
   if (!claim.parts.length) return fallback
   const rank: Record<Mark, number> = { hard: 0, soft: 1, free: 2 }
-  return claim.parts.reduce((strictest, part) => {
+  return claim.parts.reduce<Mark>((strictest, part) => {
     const mark = file.partMarks?.[part]?.[claim.kind] ?? fallback
     return rank[mark] < rank[strictest] ? mark : strictest
-  }, 'free' as Mark)
+  }, 'free')
 }
 
 /** The rule severity a mark stands for. */
