@@ -28,6 +28,7 @@ export interface Claim {
 export interface ClaimsFile {
   claims: Claim[]
   marks?: Partial<MarksTable>
+  partMarks?: Record<string, Partial<MarksTable>>
 }
 
 type Schema = Record<string, any>
@@ -98,9 +99,19 @@ export function claimId(claim: Pick<Claim, 'kind' | 'parts' | 'where'>): string 
 /** The table that ships with the package: hard = shown, count, order; soft = width, pad; free = place, edge, side. */
 export const DEFAULT_MARKS: MarksTable = load('marks.defaults.json')
 
-/** A claim's mark: the file's `marks` for its kind, else the table's. */
-export function markOf(claim: Pick<Claim, 'kind'>, file: Pick<ClaimsFile, 'marks'>, table: MarksTable = DEFAULT_MARKS): Mark {
-  return file.marks?.[claim.kind] ?? table[claim.kind]
+/** A claim's strictest part mark, falling back for each part to the file's `marks`, then the table's. */
+export function markOf(
+  claim: Pick<Claim, 'kind' | 'parts'>,
+  file: Pick<ClaimsFile, 'marks' | 'partMarks'>,
+  table: MarksTable = DEFAULT_MARKS,
+): Mark {
+  const fallback = file.marks?.[claim.kind] ?? table[claim.kind]
+  if (!claim.parts.length) return fallback
+  const rank: Record<Mark, number> = { hard: 0, soft: 1, free: 2 }
+  return claim.parts.reduce<Mark>((strictest, part) => {
+    const mark = file.partMarks?.[part]?.[claim.kind] ?? fallback
+    return rank[mark] < rank[strictest] ? mark : strictest
+  }, 'free')
 }
 
 /** The rule severity a mark stands for. */

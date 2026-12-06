@@ -217,8 +217,10 @@ Nobody writes a claim id. `claimId(claim)` makes it from kind, parts and where, 
 id fail, even when one was read by code and one by a model: the file keeps only one of them.
 
 Each claim kind has a mark: `hard` (the rule is on), `soft` (it warns) or `free` (it is off). `markOf(claim, file)`
-takes the mark from the file's `marks`, else from the marks table (`schema/claims/1.0/marks.schema.json`). The table
-that ships, `marks.defaults.json`:
+takes the strictest mark from the file's `partMarks` for every part the claim names; a missing part or kind falls back
+to the file's `marks`, then the marks table (`schema/claims/1.0/marks.schema.json`). Use `partMarks` when a live list's
+changing data makes one part's claim looser than the rest of the screen. Only the owner sets it, on the judging list.
+The table that ships, `marks.defaults.json`:
 
 | Mark | Kinds |
 |---|---|
