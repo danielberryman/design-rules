@@ -34,7 +34,7 @@ describe('design-rules models', { timeout: 60_000 }, () => {
     const dir = mkdtempSync(join(tmpdir(), 'design-rules-models-'))
     const cfg = join(dir, 'broken.config.ts')
     const out = join(dir, 'models.json')
-    const source = `const page = 'data:text/html,' + encodeURIComponent('<div class="part">ok</div>')\nexport default { pages: { urls: [page, 'http://127.0.0.1:9/never'] }, components: [{ name: 'Part', box: '.part' }], rules: { page: 'off', screen: 'off', axe: 'off', words: 'off', match: 'off' }, concurrency: 1 }\n`
+    const source = `const page = 'data:text/html,' + encodeURIComponent('<!doctype html><body><article class="part" style="padding:8px;border:1px solid;border-radius:6px"><h2>Measured</h2></article>')\nexport default { pages: { urls: [page, 'http://127.0.0.1:9/never'] }, components: [{ name: 'Part', box: '.part', heading: 'h2' }], rules: { page: 'off', screen: 'off', axe: 'off', words: 'off', match: 'off' }, concurrency: 1 }\n`
     writeFileSync(cfg, source)
     const r = cli('models', cfg, '--out', out)
     expect(r.status).toBe(1)
