@@ -51,7 +51,7 @@ async function judge(file: string, at: Here, refused: string[]): Promise<Verdict
   if (!rs.ok && !rs.missing) return { exitCode: 2, results: [], notes: [rs.problem] }
   const pinned = rs.ok && rs.pin ? pinProblem(resolve(rs.pin), at) : null
   if (pinned) return { exitCode: 2, results: [], notes: [pinned] }
-  if (!(rs.ok && rs.pin)) notes.push(NO_PIN)
+  if (rs.ok && !rs.pin) notes.push(NO_PIN)
   const read = rs.ok ? rs.known() : null
   if (read === null) notes.push(`no known fails read from ${rs.ok ? rs.knownFails : rs.json}`)
   const known = read ?? []
