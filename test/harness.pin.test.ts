@@ -1,5 +1,5 @@
 // The backup pin check: design-rules runs only at the hash the app's pin file names, from a clean tree.
-// Each test runs the cli of a scratch copy of design-rules (src and package.json, committed in its own git repo).
+// Each test runs the cli of a scratch copy of design-rules (src, schema and package.json, committed in its own git repo).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,6 +19,7 @@ function scratch() {
   const dir = join(tmp, `dr${n++}`)
   mkdirSync(dir)
   cpSync(join(repo, 'src'), join(dir, 'src'), { recursive: true })
+  cpSync(join(repo, 'schema'), join(dir, 'schema'), { recursive: true })
   cpSync(join(repo, 'package.json'), join(dir, 'package.json'))
   symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'))
   writeFileSync(join(dir, '.gitignore'), 'node_modules\n')
