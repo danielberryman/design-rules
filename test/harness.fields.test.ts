@@ -20,7 +20,7 @@ function app(widths: number[]) {
   return join(dir, 'x.harness.ts')
 }
 const empty = (): Report => ({ errors: [], problems: [], pages: 1, boxes: 0, checks: 0, failures: [], warnings: [], skipped: [] })
-const finding = { id: 'gap', ok: false, got: 'tight' }
+const finding = { id: 'gap', n: 1, says: 's', ok: false, got: 'tight' }
 
 describe('harness() reads run fields', () => {
   it('DRF4-1: a failure goes to its width field, whatever run named its variant', async () => {

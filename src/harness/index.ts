@@ -3,7 +3,7 @@
 // (`<screen> FAIL|WARN|ERROR <finding, URL cut> [<state>, <theme>, <width>]`) is public: known-fails files hold FAIL lines.
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { run, type Config, type Report, type Variant } from '../run.ts'
+import { atWidth, run, type Config, type Report, type Variant } from '../run.ts'
 import { here, pinProblem, type Here } from './pin.ts'
 import { compareFails } from './ratchet.ts'
 import { readRatchetSettings } from './ratchetSettings.ts'
@@ -48,7 +48,7 @@ async function judge(file: string, at: Here, refused: string[]): Promise<Verdict
 
   // A missing .ratchet.json means no known fails; one with a bad shape stops the run, as it stops the ratchet.
   const rs = readRatchetSettings(file)
-  if (!rs.ok && !rs.missing) return { exitCode: 2, results: [], notes: [rs.problem] }
+  if (!rs.ok && rs.kind === 'bad') return { exitCode: 2, results: [], notes: [rs.problem] }
   const pinned = rs.ok && rs.pin ? pinProblem(resolve(rs.pin), at) : null
   if (pinned) return { exitCode: 2, results: [], notes: [pinned] }
   if (rs.ok && !rs.pin) notes.push(NO_PIN)
@@ -102,23 +102,20 @@ async function screens(settings: LoadedSettings, known: string[], notes: string[
         }
         const out = await refuser.take()
         for (const h of out) if (!refused.includes(h)) refused.push(h)
-        // run names a variant `<theme> @<width>` when there are several widths; a name it did not make counts at every width.
-        const at = (w: number) => (settings.widths.length > 1 ? `${theme.name} @${w}` : theme.name)
-        const made = settings.widths.map(at)
         for (const w of settings.widths) {
           const tag = `[${state}, ${theme.name}, ${w}]`
           const id = `${screen.name} ${tag}`
           let lines: string[]
-          if (!report || report.errors.length || out.length) {
-            const why = [...(report ? report.errors.map((e) => e.replace(/^\S+ \[[^\]]*\]: /, '')) : [thrown!]), ...out.map((h) => `blocked outside host: ${h}`)]
+          if (!report || report.problems.length || out.length) {
+            const why = [...(report ? report.problems.map((e) => e.message) : [thrown!]), ...out.map((h) => `blocked outside host: ${h}`)]
             lines = why.map((e) => `${screen.name} ERROR ${cut(e)} ${tag}`)
             broke.push([screen.name, tag])
             results.push({ id, result: 'broke', lines })
             continue
           }
-          const mine = report.failures.filter((f) => f.variant === at(w) || !made.includes(f.variant))
+          const mine = atWidth(report.failures, settings.widths, w)
           const failures = mine.map((f) => `${screen.name} FAIL ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`)
-          const warnings = report.warnings.filter((f) => f.variant === at(w) || !made.includes(f.variant)).map((f) => `${screen.name} WARN ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`)
+          const warnings = atWidth(report.warnings, settings.widths, w).map((f) => `${screen.name} WARN ${cut(`${f.page} ${f.where} ${f.finding.id}: ${f.finding.got}`)} ${tag}`)
           lines = [...new Set([...failures, ...warnings])]
           seen.push(...failures)
           results.push({ id, result: compareFails(failures, known).added.length ? 'fail' : 'pass', lines })

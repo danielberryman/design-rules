@@ -66,12 +66,12 @@ describe('EN1A3-2 settings files and their ratchet json come from main', () => {
     const repo = resolve(import.meta.dirname, '..')
     const here = mkdtempSync(join(tmpdir(), 'ratchet-repo-'))
     made.push(here)
-    expect(ratchet({ hereRoot: here, mainRoot: repo }).filter((p) => p.startsWith('bad ratchet json'))).toEqual([])
+    expect(ratchet({ hereRoot: here, mainRoot: repo }).filter((p) => /^(bad|no) ratchet json/.test(p))).toEqual([])
   })
   it('names a main harness file with no ratchet json', () => {
     const main = branch(), here = branch()
     rmSync(join(main, 'app.ratchet.json'))
-    expect(ratchet({ hereRoot: here, mainRoot: main })).toEqual(['bad ratchet json: app.ratchet.json'])
+    expect(ratchet({ hereRoot: here, mainRoot: main })).toEqual(['no ratchet json: app.ratchet.json'])
   })
   it('names a main ratchet json that is broken', () => {
     const main = branch(), here = branch()
