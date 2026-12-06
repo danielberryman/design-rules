@@ -5,13 +5,15 @@
 // design-rules read <drawing> [--styles-diff <out> [--styles <app styles file>]]: prints the drawing's claims file, and
 // writes the styles diff from the same pass. design-rules check <claims> <page>: judges the page;
 // exit 0 pass, 1 fail, 2 for claims that cannot be read.
-// The first argument exactly `harness`, `ratchet`, `read` or `check` is a sub-command; anything else is a config path.
+// design-rules project <folder>: prints the project file of a folder of drawings, a proposal (src/project.ts).
+// The first argument exactly `harness`, `ratchet`, `read`, `check` or `project` is a sub-command; else a config path.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { ClaimsError, readClaims, type ClaimsFile } from './claims.ts'
 import { checkPage, failing, formatLines, readDrawingWithStyles } from './match.ts'
+import { project } from './project.ts'
 import { draftStyles } from './styles/index.ts'
 import { harness } from './harness/index.ts'
 import { ratchet } from './harness/ratchet.ts'
@@ -93,6 +95,16 @@ if (args[0] === 'read' || args[0] === 'check') {
     await browser.close()
   }
   process.exit(process.exitCode)
+}
+
+if (args[0] === 'project') {
+  const [folder] = plain(1)
+  if (!folder) {
+    console.error('usage: design-rules project <folder> [--width <px>]')
+    process.exit(2)
+  }
+  process.stdout.write(`${JSON.stringify(await project(folder, { width: Number(flag('width') ?? 1440) }), null, 2)}\n`)
+  process.exit(0)
 }
 
 const file = args.find((a) => !a.startsWith('--'))

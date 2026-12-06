@@ -300,6 +300,31 @@ Inside the package, `src/match.ts` holds both steps: `derive(shape)` gives the c
 import { validate, claimId, markOf, severity } from 'design-rules/claims'
 ```
 
+### Read a project
+
+```
+design-rules project <folder> [--width 1440]
+```
+
+`project` reads every `.html` drawing in the folder as one board of one project, sorted by file name, and prints one
+project file (`design-rules/project@0`). Reading the same folder twice gives the same bytes. The file holds:
+
+- `boards`: each board's claims, the same as `read` gives (the screen is the file name), and each `data-part` name's
+  part id.
+- `parts`: each part id, the boards it is on, its names there and how many times it is drawn. A part on two or more
+  boards is `shared`. Two parts get one id, `part-<12 hex>`, when they are drawn alike: the same tag and classes, the
+  same colours, font, border widths and radii, and the same for every element inside them down to the next
+  `data-part`. Text, place, box size and the parts inside do not count: those are claims.
+- `disagreements`: each claim of a shared part (about the part or the parts inside it) that differs between its
+  boards, with each board's claim id and value; `null` where a board lacks the claim. It does not pick a winner.
+- `liveLists`: a guess. Three or more sibling elements with one part id are likely a live list, whose count the owner
+  may set free.
+- `goals`: a draft goal list. One goal per shared part, with its claims and the boards that use it; then one per
+  board, with the claims no shared part took and `after` naming the shared parts it uses. A part on one board stays in
+  its board's goal. Claims are named by claim id.
+
+The project file is a proposal for the owner to grill. It sets no marks and writes no goal files.
+
 ## Harness
 
 `design-rules harness <file.harness.ts>` checks every screen of a built app in one call. There is no server to start: the harness answers the app's pages from its build folder, and every `/api` request from your `answer` function. A request to any other host is blocked below the page and makes its run broke (see [What is blocked](#what-is-blocked)). Each screen is run through the match rules against its drawing.
