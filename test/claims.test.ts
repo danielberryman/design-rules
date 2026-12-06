@@ -127,6 +127,14 @@ describe('marks', () => {
     expect(markOf({ ...f.claims[0], parts: ['pactList', 'unmarkedHeading'] }, f)).toBe('soft')
   })
 
+  it('does not treat where.part or an unused part mark as a claim part', () => {
+    const f = twoLists()
+    f.partMarks.unusedContainer = { count: 'free' }
+    const claim = { ...f.claims[1], where: { ...f.claims[1].where, part: 'unusedContainer' } }
+    expect(validate(f)).toEqual([])
+    expect(markOf(claim, f)).toBe('hard')
+  })
+
   it('keeps the kind list in code the same as the schema', () => {
     expect(CLAIM_KINDS).toEqual(schema.$defs.kind.enum)
   })

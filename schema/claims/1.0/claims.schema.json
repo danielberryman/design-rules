@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "design-rules/claims@1.0",
   "title": "design-rules claims",
-  "description": "What must be true on a screen, for design-rules check to read. A claim carries no id and no mark: code makes the id from kind, parts and where, and the mark comes from the marks table, then this file's marks.",
+  "description": "What must be true on a screen, for design-rules check to read. A claim carries no id and no mark: code makes the id from kind, parts and where. Its mark comes from the strictest partMarks entry among its parts, with each missing entry falling back to this file's marks, then the marks table.",
   "type": "object",
   "required": ["claims"],
   "additionalProperties": false,
@@ -13,6 +13,16 @@
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/kind" },
       "additionalProperties": { "$ref": "#/$defs/mark" }
+    },
+    "partMarks": {
+      "description": "Overrides by claim part, with the strictest mark winning across all of a claim's parts.",
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1 },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": { "$ref": "#/$defs/kind" },
+        "additionalProperties": { "$ref": "#/$defs/mark" }
+      }
     }
   },
   "$defs": {
