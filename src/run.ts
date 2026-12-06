@@ -76,8 +76,22 @@ export interface Config {
 export interface Failure {
   page: string
   variant: string
+  /** The width it was measured at. None for a family measured once per variant (axe): it belongs to the first width. */
+  width?: number
   where: string
   finding: Finding
+}
+
+/** The findings that belong to width w of a run checked at widths: their own width, or the first width when they have none. */
+export function atWidth<T extends Pick<Failure, 'width'>>(findings: T[], widths: number[], w: number): T[] {
+  return findings.filter((f) => (f.width === undefined ? w === widths[0] : f.width === w))
+}
+
+/** Why a page (or the whole run) was not checked: the message alone, and the page and variant it was, if any. */
+export interface RunError {
+  page?: string
+  variant?: string
+  message: string
 }
 
 interface Target {
@@ -161,8 +175,10 @@ async function open(page: Page, url: string) {
 }
 
 export interface Report {
-  /** Pages that did not open, one line each. */
+  /** Pages that did not open, one line each: `<page> [<variant>]: <message>`, or the message alone. Made from problems. */
   errors: string[]
+  /** The same errors as fields, in the same order. */
+  problems: RunError[]
   pages: number
   boxes: number
   checks: number
@@ -185,12 +201,16 @@ export interface ModelEntry {
 export async function run(cfg: Config): Promise<Report> {
   const list = await targets(cfg)
   const variants: Variant[] = cfg.variants?.length ? cfg.variants : [{ name: 'default' }]
-  const report: Report = { errors: [], pages: list.length, boxes: 0, checks: 0, failures: [], warnings: [], skipped: [], ...(cfg.models ? { models: [] } : {}) }
+  const report: Report = { errors: [], problems: [], pages: list.length, boxes: 0, checks: 0, failures: [], warnings: [], skipped: [], ...(cfg.models ? { models: [] } : {}) }
+  const broke = (e: RunError) => {
+    report.problems.push(e)
+    report.errors.push(e.page === undefined ? e.message : `${e.page} [${e.variant}]: ${e.message}`)
+  }
   const known = new Set(FAMILIES.flatMap((f) => [f.key, ...f.ids]))
   /** A rule's level: its own id in the table, then its family's key, then the rule's own level. */
   const levelOf = (f: Family<unknown>, id: string, own?: Level): Level => cfg.rules?.[id] ?? cfg.rules?.[f.key] ?? own ?? 'fail'
   const live = FAMILIES.filter((f) => f.ids.some((id) => levelOf(f, id) !== 'off'))
-  for (const id of Object.keys(cfg.rules ?? {})) if (!known.has(id)) report.errors.push(`rules: no rule has the id ${id}`)
+  for (const id of Object.keys(cfg.rules ?? {})) if (!known.has(id)) broke({ message: `rules: no rule has the id ${id}` })
   if (report.errors.length) return report
   const browser = await chromium.launch(cfg.launch)
   try {
@@ -202,11 +222,11 @@ export async function run(cfg: Config): Promise<Report> {
       try {
         status = (await context.request.post(cfg.login.url, { data: { password: cfg.login.password } })).status()
       } catch (e) {
-        report.errors.push(`login ${cfg.login.url}: ${String(e).split('\n')[0].replaceAll(cfg.login.password, '***')}`)
+        broke({ message: `login ${cfg.login.url}: ${String(e).split('\n')[0].replaceAll(cfg.login.password, '***')}` })
         return report
       }
       if (status < 200 || status >= 300) {
-        report.errors.push(`login ${cfg.login.url}: status ${status}`)
+        broke({ message: `login ${cfg.login.url}: status ${status}` })
         return report
       }
     }
@@ -229,7 +249,7 @@ export async function run(cfg: Config): Promise<Report> {
             } else await open(page, url)
             loaded = true
           } catch (e) {
-            report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)
+            broke({ page: t.label, variant: v.name, message: String(e).split('\n')[0] })
             loaded = false
             continue
           }
@@ -261,7 +281,7 @@ export async function run(cfg: Config): Promise<Report> {
                   // The finding carries the level the table gave it.
                   const { level: _own, ...rest } = f
                   const finding: Finding = level === 'warn' ? { ...rest, level } : rest
-                  ;(level === 'warn' ? report.warnings : report.failures).push({ page: t.label, variant: name, where, finding })
+                  ;(level === 'warn' ? report.warnings : report.failures).push({ page: t.label, variant: name, ...(fam.firstWidthOnly ? {} : { width: w }), where, finding })
                 }
               }
               for (const f of live) {
@@ -279,7 +299,7 @@ export async function run(cfg: Config): Promise<Report> {
               }
             }
           } catch (e) {
-            report.errors.push(`${t.label} [${v.name}]: ${String(e).split('\n')[0]}`)
+            broke({ page: t.label, variant: v.name, message: String(e).split('\n')[0] })
             loaded = false
           }
         }

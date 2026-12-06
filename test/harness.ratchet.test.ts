@@ -66,12 +66,12 @@ describe('EN1A3-2 settings files and their ratchet json come from main', () => {
     const repo = resolve(import.meta.dirname, '..')
     const here = mkdtempSync(join(tmpdir(), 'ratchet-repo-'))
     made.push(here)
-    expect(ratchet({ hereRoot: here, mainRoot: repo }).filter((p) => p.startsWith('bad ratchet json'))).toEqual([])
+    expect(ratchet({ hereRoot: here, mainRoot: repo }).filter((p) => /^(bad|no) ratchet json/.test(p))).toEqual([])
   })
   it('names a main harness file with no ratchet json', () => {
     const main = branch(), here = branch()
     rmSync(join(main, 'app.ratchet.json'))
-    expect(ratchet({ hereRoot: here, mainRoot: main })).toEqual(['bad ratchet json: app.ratchet.json'])
+    expect(ratchet({ hereRoot: here, mainRoot: main })).toEqual(['no ratchet json: app.ratchet.json'])
   })
   it('names a main ratchet json that is broken', () => {
     const main = branch(), here = branch()
@@ -191,6 +191,15 @@ describe('EN1C-3 the pin file is judged', () => {
     expect(again.ok && again.judging).toEqual(['design-rules.pin'])
     writeFileSync(join(dir, 'app.ratchet.json'), JSON.stringify({ judging: [], knownFails: 'known-fails.txt', pin: 7 }))
     expect(readRatchetSettings('app.harness.ts', dir).ok).toBe(false)
+  })
+  it('DRF4-3: a missing ratchet json has its own message and kind, apart from a bad one', () => {
+    const dir = pinned()
+    rmSync(join(dir, 'app.ratchet.json'))
+    const missing = readRatchetSettings('app.harness.ts', dir)
+    expect(!missing.ok && missing.problem).toBe('no ratchet json: app.ratchet.json')
+    expect(missing).toMatchObject({ ok: false, kind: 'missing' })
+    writeFileSync(join(dir, 'app.ratchet.json'), '{ nope')
+    expect(readRatchetSettings('app.harness.ts', dir)).toMatchObject({ ok: false, kind: 'bad', problem: 'bad ratchet json: app.ratchet.json' })
   })
 })
 
