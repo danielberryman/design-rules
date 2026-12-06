@@ -1,6 +1,7 @@
 // project: a folder of drawings read as one project. Three boards: home and map draw the same map place (map under
 // another name, elsewhere, with other text and a badge), list draws a five-row list; all three draw the head.
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { claimId, type Claim } from '../src/claims.ts'
@@ -97,5 +98,13 @@ describe('design-rules project', () => {
     expect(list.claims).toContain(claimId(rowShown))
     const all = new Set(file.boards.flatMap((b: Board) => b.claims.map(claimId)))
     for (const g of goals) for (const c of g.claims) expect(all.has(c)).toBe(true)
+  })
+
+  it('EN5D-6: the README says what project reads and writes, and that its output is a proposal the owner grills', () => {
+    const docs = readFileSync(join(import.meta.dirname, '../README.md'), 'utf8').split('### Read a project')[1] ?? ''
+    expect(docs).toContain('design-rules project <folder>')
+    for (const key of ['boards', 'parts', 'disagreements', 'liveLists', 'goals']) expect(docs).toContain(`\`${key}\``)
+    expect(docs).toMatch(/proposal for the owner to grill/)
+    expect(docs).toMatch(/sets no marks and writes no goal files/)
   })
 })
