@@ -243,6 +243,34 @@ Each shown part also gets a width claim with one part and a number: its drawn wi
 a part check uses it to size the page. The file sets no marks. Reading the same drawing twice gives the same bytes.
 `--screen` defaults to the drawing's file name.
 
+### Draft the styles file
+
+```
+design-rules read <drawing> --styles-diff styles.diff.json [--styles src/kit/styles.tokens.json]
+```
+
+With `--styles-diff`, `read` also writes a styles diff: the draft of the app's styles file (W3C design tokens). The
+same pass over the drawing that reads its claims collects its style values. Nothing measures the drawing twice. The
+claims it prints are the same as without the flag.
+
+- **What it collects.** From each shown element: its font size (`size`), line height (`line`) and first font family
+  (`font`) when it has its own text; its paddings, margins and gaps (`space`); its corner radii (`radius`); and the
+  colours of its text, its background and its drawn borders. Numbers are px.
+- **Snap.** A value within 1 px or 6% (the larger) of a step snaps to that step. Otherwise it starts a new step.
+  Values go most-used first, then smallest first, so a new step is always at the most-used value of its group, and
+  the same values in any order give the same steps.
+- **Names.** `size.<n>`, `space.<n>`, `radius.<n>` and `line.<n>`, numbered by value, smallest first;
+  `font.<family>`. A colour is always a slot, never named by its value: `color.bg` (the page's background),
+  `color.text` (the most-used text colour), `color.surface` (the most-used fill, greys first), `color.border`,
+  `color.text-muted` (a grey text), `color.danger` (a red), `color.success` (a green), `color.accent` (another strong
+  colour), and `color.extra-<n>` for every other colour, most-used first.
+- **The diff.** `styles.diff.json` holds one row per value: `add` (a new step, with the values that snapped to it in
+  `also`) or `snap` (a value the styles file does not have, on a step the file has). Each row names its step, its
+  value, the drawings that used it and how many times. With no `--styles`, every row is `add`. With `--styles`, the
+  diff lists only new values: a value the file has gives no row.
+
+The owner confirms the draft before it goes into the styles file. `read` never changes the styles file.
+
 ### Check a page
 
 ```

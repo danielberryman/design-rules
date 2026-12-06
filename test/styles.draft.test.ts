@@ -43,15 +43,15 @@ describe('draftStyles: slot names', () => {
 describe('draftStyles: the diff', () => {
   it('EN13A-4: an app with no styles file gets only add rows; an app with a styles file gets only its new values', () => {
     const drawn = [
-      ...m('space', 16, 3), ...m('space', 15.5, 1, undefined, 'b.html'), ...m('space', 37), ...m('font', 'Fraunces Variable'),
+      ...m('space', 16, 3), ...m('space', 16.4, 1, undefined, 'b.html'), ...m('space', 300), ...m('font', 'Fraunces Variable'),
       ...m('font', 'Georgia'), ...m('color', dragonCounty.surface.parchment.$value.hex, 1, 'page'), ...m('color', '#123456', 1, 'text'),
     ]
     const fresh = draftStyles(drawn).rows
     expect(fresh.length).toBeGreaterThan(0)
     expect(fresh.every((r) => r.action === 'add')).toBe(true)
     expect(draftStyles(drawn, dragonCounty).rows).toEqual([
-      { action: 'snap', step: 'size.space', value: 15.5, drawings: ['b.html'], uses: 1 },
-      { action: 'add', step: 'space.1', value: 37, drawings: ['a.html'], uses: 1 },
+      { action: 'snap', step: 'size.space', value: 16.4, drawings: ['b.html'], uses: 1 },
+      { action: 'add', step: 'space.1', value: 300, drawings: ['a.html'], uses: 1 },
       { action: 'add', step: 'font.georgia', value: 'Georgia', drawings: ['a.html'], uses: 1 },
       { action: 'add', step: 'color.text', value: '#123456', drawings: ['a.html'], uses: 1 },
     ])
