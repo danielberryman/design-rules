@@ -29,6 +29,8 @@ if (args[0] === 'harness') {
     for (const l of r.lines) console.log(`  ${l}`)
   }
   for (const n of out.notes) console.log(`NOTE ${n}`)
+  const { designRules, clean, refused } = out.receipt
+  console.log(`RECEIPT design-rules ${designRules} ${clean ? 'clean' : 'not clean'}; refused: ${refused.join(' ') || 'none'}`)
   process.exit(out.exitCode)
 }
 

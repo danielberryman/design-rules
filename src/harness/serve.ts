@@ -2,24 +2,27 @@
 import { statSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import type { BrowserContext, Route } from 'playwright'
+import type { Variant } from '../run.ts'
 
 export type AnswerRequest = { method: string; path: string; query: Record<string, string>; accept: string; body?: string }
 export type AnswerReply = { status: number; json?: unknown; body?: string; contentType?: string }
-export type Answer = (request: AnswerRequest) => AnswerReply | undefined | Promise<AnswerReply | undefined>
+/** `sample` is the state's data; every harness call supplies the running `theme` (optional here for old implementations). */
+export type Answer = (request: AnswerRequest, sample?: unknown, theme?: Variant) => AnswerReply | undefined | Promise<AnswerReply | undefined>
 
 type Options = {
   build: string
   base: string
   answer: Answer
+  sample?: unknown
+  theme: Variant
   onUnknown: (line: string) => void
-  onBlocked: (url: string) => void
 }
 
 function isFile(path: string): boolean {
   try { return statSync(path).isFile() } catch { return false }
 }
 
-/** The prepare hook: answers every request on `base`, aborts every request to another origin. */
+/** The prepare hook: answers every request on `base`. It gets a context already behind the launch-level block. */
 export function harnessPrepare(o: Options): (context: BrowserContext) => Promise<void> {
   const build = resolve(o.build)
   const index = resolve(build, 'index.html')
@@ -37,18 +40,11 @@ export function harnessPrepare(o: Options): (context: BrowserContext) => Promise
   return async (context) => {
     // Rules run under tsx, whose keep-names helper rides along in every page.evaluate function.
     await context.addInitScript('globalThis.__name = (f) => f')
-    // Playwright tries the latest route first: the base route below wins for base, this one catches the rest.
-    await context.route('**/*', async (route: Route) => {
-      o.onBlocked(route.request().url())
-      await route.abort()
-    })
+    // Only base is answered here; every other request goes on to the browser's proxy, the refuser, which blocks it.
     await context.route(`${baseUrl}/**`, async (route: Route) => {
       const request = route.request()
       const url = new URL(request.url())
-      if (url.origin !== origin) {
-        o.onBlocked(request.url())
-        return route.abort()
-      }
+      if (url.origin !== origin) return route.abort()
       const path = url.pathname
       const accept = request.headers().accept ?? ''
       if (path === '/api' || path.startsWith('/api/')) {
@@ -60,7 +56,7 @@ export function harnessPrepare(o: Options): (context: BrowserContext) => Promise
             query: Object.fromEntries(url.searchParams),
             accept,
             body: request.postData() ?? undefined,
-          })
+          }, o.sample, o.theme)
         } catch (error) {
           return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: String(error) }) })
         }

@@ -1,10 +1,24 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Tiny, planted fail</title></head>
+<head><meta charset="utf-8"><title>Tiny, planted fails</title></head>
 <body>
   <main>
     <h1>Tiny</h1>
-    <p>The Card the drawing shows is not here.</p>
+    <section data-part="Card"><p>Hello from the card.</p></section>
   </main>
+  <script>
+    // Three planted fails, one per state: each is a button with no name, and only that state's data makes it.
+    // Each has its own class (add, item, more), so a report line says which one it is.
+    const button = (className, text = '') => Object.assign(document.createElement('button'), { className, textContent: text })
+    fetch('/api/items').then((r) => r.json()).then(({ items }) => {
+      const card = document.querySelector('[data-part="Card"]')
+      // empty: the "add an item" button has no name.
+      if (items.length === 0) card.append(button('add'))
+      // normal: each item is a button named by its text, and normal.json has an item with no text.
+      for (const text of items.slice(0, 5)) card.append(button('item', text))
+      // tooMuch: the "show more" button has no name.
+      if (items.length > 5) card.append(button('more'))
+    })
+  </script>
 </body>
 </html>

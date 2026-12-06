@@ -1,2 +1,6 @@
-// Asks /api/hello for the greeting; the page already shows the same text, so it looks the same either way.
-fetch('/api/hello').then((r) => r.json()).then((d) => { document.getElementById('hello').textContent = d.text })
+// Shows the items /api/items gives inside the Card, or a line saying there are none.
+fetch('/api/items').then((r) => r.json()).then(({ items, colour }) => {
+  const card = document.querySelector('[data-part="Card"]')
+  card.style.color = colour
+  card.replaceChildren(...(items.length ? items : ['No items yet.']).map((text) => Object.assign(document.createElement('p'), { textContent: text })))
+})

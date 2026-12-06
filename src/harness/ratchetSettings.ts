@@ -8,6 +8,8 @@ export type RatchetSettings = {
   json: string
   judging: string[]
   knownFails: string
+  // The app's pin file (a design-rules commit hash), relative like knownFails; always on judging when named.
+  pin?: string
   // The known-fails lines under root (default: the root the settings were read from); null when the file cannot be read.
   known: (root?: string) => string[] | null
 }
@@ -26,11 +28,14 @@ export function readRatchetSettings(app: string, root = '.'): RatchetSettings | 
   }
   let raw: unknown
   try { raw = JSON.parse(text) } catch { raw = null }
-  const o = raw as { judging?: unknown; knownFails?: unknown } | null
-  if (!o || typeof o !== 'object' || Array.isArray(o) || !Array.isArray(o.judging) || !o.judging.every((x) => typeof x === 'string') || typeof o.knownFails !== 'string') {
+  const o = raw as { judging?: unknown; knownFails?: unknown; pin?: unknown } | null
+  if (!o || typeof o !== 'object' || Array.isArray(o) || !Array.isArray(o.judging) || !o.judging.every((x) => typeof x === 'string') || typeof o.knownFails !== 'string' || (o.pin !== undefined && typeof o.pin !== 'string')) {
     return { ok: false, json, missing: false, problem: `bad ratchet json: ${json}` }
   }
   const knownFails = join(dirname(app), o.knownFails)
   const known = (at = root) => { try { return lines(readFileSync(resolve(at, knownFails), 'utf8')) } catch { return null } }
-  return { ok: true, json, judging: [...o.judging], knownFails, known }
+  const judging: string[] = [...o.judging]
+  if (typeof o.pin === 'string' && !judging.includes(o.pin)) judging.push(o.pin)
+  const pin = typeof o.pin === 'string' ? join(dirname(app), o.pin) : undefined
+  return { ok: true, json, judging, knownFails, ...(pin ? { pin } : {}), known }
 }
