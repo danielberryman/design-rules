@@ -16,14 +16,13 @@ type Options = {
   sample?: unknown
   theme: Variant
   onUnknown: (line: string) => void
-  onBlocked: (url: string) => void
 }
 
 function isFile(path: string): boolean {
   try { return statSync(path).isFile() } catch { return false }
 }
 
-/** The prepare hook: answers every request on `base`, aborts every request to another origin. */
+/** The prepare hook: answers every request on `base`. It gets a context already behind the launch-level block. */
 export function harnessPrepare(o: Options): (context: BrowserContext) => Promise<void> {
   const build = resolve(o.build)
   const index = resolve(build, 'index.html')
@@ -41,18 +40,11 @@ export function harnessPrepare(o: Options): (context: BrowserContext) => Promise
   return async (context) => {
     // Rules run under tsx, whose keep-names helper rides along in every page.evaluate function.
     await context.addInitScript('globalThis.__name = (f) => f')
-    // Playwright tries the latest route first: the base route below wins for base, this one catches the rest.
-    await context.route('**/*', async (route: Route) => {
-      o.onBlocked(route.request().url())
-      await route.abort()
-    })
+    // Only base is answered here; every other request goes on to the browser's proxy, the refuser, which blocks it.
     await context.route(`${baseUrl}/**`, async (route: Route) => {
       const request = route.request()
       const url = new URL(request.url())
-      if (url.origin !== origin) {
-        o.onBlocked(request.url())
-        return route.abort()
-      }
+      if (url.origin !== origin) return route.abort()
       const path = url.pathname
       const accept = request.headers().accept ?? ''
       if (path === '/api' || path.startsWith('/api/')) {

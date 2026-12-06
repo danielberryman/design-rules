@@ -17,9 +17,8 @@ afterAll(async () => {
 
 async function open(answer: Answer, sample?: unknown) {
   const unknown: string[] = []
-  const blocked: string[] = []
   const context = await browser.newContext()
-  await harnessPrepare({ build, base, answer, sample, theme: { name: 'test' }, onUnknown: (l) => unknown.push(l), onBlocked: (u) => blocked.push(u) })(context)
+  await harnessPrepare({ build, base, answer, sample, theme: { name: 'test' }, onUnknown: (l) => unknown.push(l) })(context)
   const page = await context.newPage()
   await page.goto(`${base}/`)
   // The reply of a fetch in the page: status, content type and text.
@@ -28,7 +27,7 @@ async function open(answer: Answer, sample?: unknown) {
       const r = await fetch(p as string, i as RequestInit)
       return { status: r.status, type: r.headers.get('content-type'), text: await r.text() }
     }, [path, init] as const)
-  return { page, context, get, unknown, blocked }
+  return { page, context, get, unknown }
 }
 
 describe('harnessPrepare', () => {
@@ -98,7 +97,7 @@ describe('harnessPrepare', () => {
   it('EN1A2-2: the route itself, given a literal /../ path the browser would have cleaned, never reads outside build', async () => {
     let handler: ((route: Route) => Promise<void>) | undefined
     const context = { addInitScript: async () => {}, route: async (url: string, h: (route: Route) => Promise<void>) => { if (url.startsWith(base)) handler = h } } as unknown as BrowserContext
-    await harnessPrepare({ build, base, answer: () => undefined, theme: { name: 'test' }, onUnknown: () => {}, onBlocked: () => {} })(context)
+    await harnessPrepare({ build, base, answer: () => undefined, theme: { name: 'test' }, onUnknown: () => {} })(context)
     let sent: { path?: string } | undefined
     const route = {
       request: () => ({ url: () => `${base}/../harness-secret.txt`, method: () => 'GET', headers: () => ({}), postData: () => null }),
@@ -114,11 +113,10 @@ describe('harnessPrepare', () => {
     await page.close()
   })
 
-  it('EN1A2-4: a request to another origin is aborted and onBlocked gets its URL', async () => {
-    const { page, blocked } = await open(() => undefined)
-    const failed = await page.evaluate(() => fetch('http://example.com/').then(() => false, () => true))
-    expect(failed).toBe(true)
-    expect(blocked).toEqual(['http://example.com/'])
-    await page.close()
+  it('EN1C-1: harnessPrepare routes only base; every other origin is left to the launch-level refuser', async () => {
+    const routes: string[] = []
+    const context = { addInitScript: async () => {}, route: async (url: string) => { routes.push(url) } } as unknown as BrowserContext
+    await harnessPrepare({ build, base, answer: () => undefined, theme: { name: 'test' }, onUnknown: () => {} })(context)
+    expect(routes).toEqual([`${base}/**`])
   })
 })

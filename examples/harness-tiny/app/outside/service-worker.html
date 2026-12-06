@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Out by service worker</title></head>
+<body>
+  <main><h1>Out by service worker</h1></main>
+  <script>navigator.serviceWorker.register('/outside/sw.js').catch(() => {})</script>
+</body>
+</html>

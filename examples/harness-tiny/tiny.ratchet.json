@@ -1,1 +1,1 @@
-{ "judging": ["app", "drawing.html", "samples"], "knownFails": "known-fails.txt" }
+{ "judging": ["app", "drawing.html", "samples"], "knownFails": "known-fails.txt", "pin": "design-rules.pin" }

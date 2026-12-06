@@ -120,11 +120,10 @@ describe('harness()', () => {
     expect(tmp.startsWith(tmpdir())).toBe(true)
   })
 
-  it('EN1A4-3: notes hold the server\'s unknown and blocked lines and never change the exit code', async () => {
-    const page = OK.replace('</main>', '</main><img src="http://elsewhere.test/a.png" alt=""><script>fetch("/api/ping")</script>')
+  it('EN1A4-3: notes hold the server\'s unknown lines and never change the exit code', async () => {
+    const page = OK.replace('</main>', '</main><script>fetch("/api/ping")</script>')
     const r = await harness(app({ index: page }))
     expect(r.notes).toContain('unknown: GET /api/ping')
-    expect(r.notes.some((l) => l.startsWith('blocked: http://elsewhere.test/'))).toBe(true)
     expect(r.exitCode).toBe(0)
   })
 })

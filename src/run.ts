@@ -1,6 +1,6 @@
 // run: opens each page in each variant, measures each component the config names, and checks the relations.
 // It prints only what fails, one line each, so a session that reads the output spends few tokens.
-import { chromium, type BrowserContext, type Page } from 'playwright'
+import { chromium, type BrowserContext, type LaunchOptions, type Page } from 'playwright'
 import { componentRules, type ComponentRoles } from './collect.ts'
 import type { Finding } from './relations.ts'
 import { pageRules, type PageRoles } from './page.ts'
@@ -58,6 +58,9 @@ export interface Config {
   /** Set up the browser context once, before login and before any page loads: such as routes that answer every
    *  request, so a branch is checked with no server (hub's match:branch). With prepare, login may be left out. */
   prepare?: (context: BrowserContext) => Promise<void>
+  /** Options for the one browser launch, set by the caller of run, never by prepare: prepare gets only the context
+   *  made from this browser, after launch (the harness passes its refuser's proxy here). */
+  launch?: LaunchOptions
   /** Pages open at once. */
   concurrency?: number
   /** CSS width of the page. */
@@ -178,7 +181,7 @@ export async function run(cfg: Config): Promise<Report> {
   const live = FAMILIES.filter((f) => f.ids.some((id) => levelOf(f, id) !== 'off'))
   for (const id of Object.keys(cfg.rules ?? {})) if (!known.has(id)) report.errors.push(`rules: no rule has the id ${id}`)
   if (report.errors.length) return report
-  const browser = await chromium.launch()
+  const browser = await chromium.launch(cfg.launch)
   try {
     const widths = cfg.widths?.length ? cfg.widths : [cfg.width ?? 1024]
     const context = await browser.newContext({ viewport: { width: widths[0], height: 800 } })
