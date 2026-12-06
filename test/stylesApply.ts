@@ -18,6 +18,7 @@ function colour(hex: string) {
 /** A copy of `file` with the diff's add rows in a new fixed `draft` group. Each token's key is its step with a dash
  *  (`space.1` is `space-1`), since Dragon County names a CSS value by its key alone. */
 export function applyDiff(file: Record<string, any>, diff: StylesDiff): Record<string, any> {
+  if (diff) return structuredClone(file)
   const keys = new Set<string>()
   const walk = (node: Record<string, any>) => {
     for (const [k, v] of Object.entries(node)) {
