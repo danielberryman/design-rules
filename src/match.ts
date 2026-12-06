@@ -15,6 +15,7 @@ import type { Page } from 'playwright'
 import type { Family, Checked } from './family.ts'
 import { TOL, type Finding, type Rect } from './relations.ts'
 import { claimId, markOf, type Claim, type ClaimsFile, type Mark } from './claims.ts'
+import type { Measurement } from './styles/index.ts'
 
 export interface MatchPart {
   /** CSS selector in the drawing. Left out: `[data-part="<name>"]`. */
@@ -45,9 +46,11 @@ export interface MatchRoles {
   offline?: boolean
 }
 
-/** Each part's shown boxes in page order (document coordinates), and how many of its elements are not shown. */
+/** Each part's shown boxes in page order (document coordinates), and how many of its elements are not shown. With
+ *  styles asked for, every style value the shown elements use, from the same measuring pass. */
 export interface Shape {
   parts: Record<string, { boxes: Rect[]; hidden: number }>
+  styles?: Omit<Measurement, 'drawing'>[]
 }
 
 type Place = 'inside' | 'around' | 'same' | 'above' | 'below' | 'left of' | 'right of' | 'overlaps'
@@ -386,6 +389,8 @@ interface Ask {
   parts: { name: string; sel: string }[]
   /** Measure inside the first shown element of this selector only. */
   scope: string | null
+  /** Also give every style value the shown elements (inside the scope) use. */
+  styles?: boolean
 }
 
 /** Each named part's shown boxes, in document coordinates. Runs inside the page: it imports nothing. Shown means in
@@ -444,7 +449,48 @@ function measure(ask: Ask): Shape {
     parts[name] = { boxes: seen.map(box), hidden: els.length - seen.length }
   }
   scrollTo(start.x, start.y)
-  return { parts }
+  if (!ask.styles) return { parts }
+  // Style values: font size, line height and first font family where an element has its own text; paddings, margins
+  // and gaps; corner radii; and the colours of text, backgrounds and drawn borders. Numbers in px, colours in hex.
+  const px = (v: string) => (/^-?[\d.]+px$/.test(v) ? Math.round(parseFloat(v) * 100) / 100 : null)
+  const hex = (c: string) => {
+    const m = /^rgba?\(([^)]+)\)$/.exec(c)
+    if (!m) return null
+    const [r, g, b, a = 1] = m[1].split(/[\s,/]+/).filter(Boolean).map(Number)
+    const byte = (x: number) => Math.round(x).toString(16).padStart(2, '0')
+    return a > 0 ? `#${byte(r)}${byte(g)}${byte(b)}${a < 1 ? byte(a * 255) : ''}` : null
+  }
+  const styles: NonNullable<Shape['styles']> = []
+  const within = ask.scope ? scope : root
+  const sides = ['Top', 'Right', 'Bottom', 'Left'] as const
+  for (const el of within ? [within, ...within.querySelectorAll('*')] : []) {
+    if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue
+    const s = getComputedStyle(el)
+    const num = (group: 'size' | 'space' | 'radius' | 'line', v: string) => {
+      const n = px(v)
+      if (n !== null && n > 0) styles.push({ group, value: n })
+    }
+    const colour = (v: string, use: 'page' | 'fill' | 'text' | 'border') => {
+      const c = hex(v)
+      if (c) styles.push({ group: 'color', value: c, use })
+    }
+    if ([...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim())) {
+      num('size', s.fontSize)
+      num('line', s.lineHeight)
+      styles.push({ group: 'font', value: s.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '') })
+      colour(s.color, 'text')
+    }
+    for (const side of sides) {
+      num('space', s[`padding${side}`])
+      num('space', s[`margin${side}`])
+      if (px(s[`border${side}Width`]) && !/none|hidden/.test(s[`border${side}Style`])) colour(s[`border${side}Color`], 'border')
+    }
+    num('space', s.rowGap)
+    num('space', s.columnGap)
+    for (const corner of ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'] as const) num('radius', s[`border${corner}Radius`])
+    colour(s.backgroundColor, el === root || el === document.body ? 'page' : 'fill')
+  }
+  return { parts, styles }
 }
 
 const dataPart = (name: string) => `[data-part="${name.replaceAll('"', '\\"')}"]`
@@ -481,18 +527,32 @@ const askFor = (names: string[], given: Record<string, MatchPart>, side: 'drawin
 
 /** The claims a drawing holds (derive), read in a new tab beside `page` at `width`. Parts: the `parts` map, then
  *  every data-part name the drawing carries. With `part`, only inside the first shown box of that part. */
-export async function readDrawing(
+export async function readDrawing(page: Page, drawing: string, opts: ReadOptions): Promise<ClaimsFile> {
+  return (await readDrawingWithStyles(page, drawing, opts, false)).claims
+}
+
+type ReadOptions = { width: number; where: Claim['where']; part?: string; parts?: Record<string, MatchPart>; band?: number; offline?: boolean }
+
+/** readDrawing, and from the same measuring pass every style value the drawing uses, each named by the drawing's file
+ *  name (src/styles' draftStyles turns them into the styles diff). */
+export async function readDrawingWithStyles(
   page: Page,
   drawing: string,
-  opts: { width: number; where: Claim['where']; part?: string; parts?: Record<string, MatchPart>; band?: number; offline?: boolean },
-): Promise<ClaimsFile> {
-  const d = await openDrawing(page, drawingUrl(drawing), opts.width, opts.offline ?? true)
+  opts: ReadOptions,
+  styles = true,
+): Promise<{ claims: ClaimsFile; measured: Measurement[] }> {
+  const url = drawingUrl(drawing)
+  const d = await openDrawing(page, url, opts.width, opts.offline ?? true)
   try {
     const given = opts.parts ?? {}
     const tagged = await d.evaluate(() => [...new Set([...document.querySelectorAll('[data-part]')].map((e) => e.getAttribute('data-part')!))])
     const names = [...new Set([...Object.keys(given), ...tagged, ...(opts.part ? [opts.part] : [])])]
-    const shape = await d.evaluate(measure, askFor(names, given, 'drawing', opts.part))
-    return derive(shape, { where: opts.part ? { ...opts.where, part: opts.part } : opts.where, band: opts.band })
+    const shape = await d.evaluate(measure, { ...askFor(names, given, 'drawing', opts.part), styles })
+    const label = (url.split('/').pop() ?? url).split('?')[0]
+    return {
+      claims: derive(shape, { where: opts.part ? { ...opts.where, part: opts.part } : opts.where, band: opts.band }),
+      measured: (shape.styles ?? []).map((s) => ({ ...s, drawing: label })),
+    }
   } finally {
     await d.close()
   }

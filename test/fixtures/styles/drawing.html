@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Lists</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box }
+  body { background: #f7f3ea; color: #222222; font-family: Georgia, serif; font-size: 16px; line-height: 24px; padding: 24px }
+  h1 { font-size: 32px; line-height: 40px; margin-bottom: 24px; font-weight: 400 }
+  .card { background: #ffffff; border: 1px solid #d0c8b8; border-radius: 12px; padding: 16px; margin-bottom: 24px }
+  .muted { color: #6b6b6b; font-size: 13px; line-height: 18px }
+  .row { display: flex; gap: 8px; margin-top: 16px }
+  .btn { background: #2f6fd6; color: #ffffff; border-radius: 6px; padding: 10px 20px }
+  .bad { color: #c62828 }
+  .good { color: #2e7d32 }
+  .tag { color: #8a5cf5 }
+</style>
+</head>
+<body>
+  <h1 data-part="PageHead">Lists</h1>
+  <div class="card" data-part="ListCard">
+    <p>Milk and bread</p>
+    <p class="muted">Two things</p>
+    <div class="row">
+      <span class="btn">Add</span>
+      <span class="bad">Late</span>
+      <span class="good">Done</span>
+      <span class="tag">New</span>
+    </div>
+  </div>
+</body>
+</html>
