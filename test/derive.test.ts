@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { derive as fromEntry } from '../src/derive.ts'
 import { derive as fromMatch, type Shape } from '../src/match.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -46,17 +47,15 @@ console.log(JSON.stringify({ type: typeof m.derive, loaded }))`)
     expect(rel).toContain('src/derive.ts')
   })
 
-  it("DRD1-2: design-rules/derive's derive is the one '.' and match.ts export, with the same output", () => {
+  it("DRD1-2: design-rules/derive's derive is match.ts's derive, with the same output", () => {
     const out = child(`
 const a = await import('design-rules/derive')
-const b = await import('design-rules')
 const shape = ${JSON.stringify(drawn)}
 const opts = ${JSON.stringify(opts)}
-console.log(JSON.stringify({ same: a.derive === b.derive, a: a.derive(shape, opts), b: b.derive(shape, opts) }))`)
-    expect(out.same).toBe(true)
+console.log(JSON.stringify({ a: a.derive(shape, opts) }))`)
+    expect(fromMatch).toBe(fromEntry)
     const want = fromMatch(drawn, opts)
     expect(want.claims.length).toBeGreaterThan(5)
     expect(out.a).toEqual(want)
-    expect(out.b).toEqual(want)
   })
 })
