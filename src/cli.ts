@@ -2,17 +2,19 @@
 // design-rules <config.ts> [--only <text>]: checks the pages the config lists. Exit 1 when a rule fails.
 // design-rules harness <file.harness.ts>: checks an app's screens; exit 0 pass, 1 fail, 2 broke.
 // design-rules ratchet [--main <dir>]: checks the judging files match the main tree; exit 1 on any problem.
-// design-rules read <drawing>: prints the drawing's claims file. design-rules check <claims> <page>: judges the page;
+// design-rules read <drawing> [--styles-diff <out> [--styles <app styles file>]]: prints the drawing's claims file, and
+// writes the styles diff from the same pass. design-rules check <claims> <page>: judges the page;
 // exit 0 pass, 1 fail, 2 for claims that cannot be read.
 // design-rules project <folder>: prints the project file of a folder of drawings, a proposal (src/project.ts).
 // The first argument exactly `harness`, `ratchet`, `read`, `check` or `project` is a sub-command; else a config path.
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { ClaimsError, readClaims, type ClaimsFile } from './claims.ts'
-import { checkPage, failing, formatLines, readDrawing } from './match.ts'
+import { checkPage, failing, formatLines, readDrawingWithStyles } from './match.ts'
 import { project } from './project.ts'
+import { draftStyles } from './styles/index.ts'
 import { harness } from './harness/index.ts'
 import { ratchet } from './harness/ratchet.ts'
 import { format, run, type Config } from './run.ts'
@@ -51,7 +53,7 @@ const plain = (from: number) => args.slice(from).filter((a, i, all) => !a.starts
 if (args[0] === 'read' || args[0] === 'check') {
   const [a, b] = plain(1)
   if (!a || (args[0] === 'check' && !b)) {
-    console.error('usage: design-rules read <drawing> [--width <px>] [--screen <name>] [--part <Name>] [--state <s>] [--theme <t>] [--band <n>]\n       design-rules check <claims> <page> [--width <px>] [--reasons <file.json>]')
+    console.error('usage: design-rules read <drawing> [--width <px>] [--screen <name>] [--part <Name>] [--state <s>] [--theme <t>] [--band <n>] [--styles-diff <out.json> [--styles <styles.tokens.json>]]\n       design-rules check <claims> <page> [--width <px>] [--reasons <file.json>]')
     process.exit(2)
   }
   let file: ClaimsFile | undefined
@@ -73,7 +75,13 @@ if (args[0] === 'read' || args[0] === 'check') {
     if (args[0] === 'read') {
       const where = { screen: flag('screen') ?? basename(a).replace(/\.[^.]*$/, ''), ...(flag('state') ? { state: flag('state')! } : {}), ...(flag('theme') ? { theme: flag('theme')! } : {}) }
       const band = flag('band') === undefined ? undefined : Number(flag('band'))
-      process.stdout.write(`${JSON.stringify(await readDrawing(page, a, { width, where, part: flag('part'), band }), null, 2)}\n`)
+      const out = flag('styles-diff')
+      const read = await readDrawingWithStyles(page, a, { width, where, part: flag('part'), band }, out !== undefined)
+      if (out) {
+        const existing = flag('styles') ? JSON.parse(readFileSync(flag('styles')!, 'utf8')) : undefined
+        writeFileSync(out, `${JSON.stringify(draftStyles(read.measured, existing), null, 2)}\n`)
+      }
+      process.stdout.write(`${JSON.stringify(read.claims, null, 2)}\n`)
       process.exitCode = 0
     } else {
       await page.goto(/^[a-z][a-z0-9+.-]*:/i.test(b) ? b : pathToFileURL(resolve(b)).href, { waitUntil: 'load' })

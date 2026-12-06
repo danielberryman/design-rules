@@ -1,0 +1,20 @@
+/* Base */
+*, *::before, *::after { box-sizing: border-box; }
+/* The page colour sits on html too, so any area past the Clearing (overscroll, the bottom bar's inset) matches it. */
+html { -webkit-text-size-adjust: 100%; background: var(--dc-parchment); }
+body {
+  margin: 0;
+  background: var(--dc-parchment);
+  color: var(--dc-ink);
+  font-family: var(--dc-font-body);
+  font-size: var(--dc-text);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: default; }
+h1, h2, h3, p { margin: 0; }
+:focus-visible { outline: none; box-shadow: var(--dc-focus); }
