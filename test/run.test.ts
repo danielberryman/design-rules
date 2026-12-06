@@ -160,7 +160,7 @@ import { FAMILIES } from '../src/run.ts'
 
 describe('the interface', () => {
   it('exports only run, format, harness and ratchet (and types)', async () => {
-    expect(Object.keys(await import('../src/index.ts')).sort()).toEqual(['format', 'harness', 'ratchet', 'run'])
+    expect(Object.keys(await import('../src/index.ts')).sort()).toEqual(['ModelsError', 'format', 'formatModels', 'harness', 'ratchet', 'readModels', 'run'])
   })
   it('runs one family per config key, each named by its key', () => {
     expect(FAMILIES.map((f) => f.key)).toEqual(['components', 'page', 'screen', 'axe', 'words', 'match'])

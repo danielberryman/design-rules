@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readModels } from '../src/models.ts'
 
 const cli = (...args: string[]) => spawnSync('node', [join(import.meta.dirname, '../src/cli.ts'), ...args], { encoding: 'utf8' })
 const config = resolve(import.meta.dirname, '../examples/models.config.ts')
@@ -18,7 +19,7 @@ describe('design-rules models', { timeout: 60_000 }, () => {
     expect(cli('models', config, '--out', b).status).toBe(0)
     expect(readFileSync(b, 'utf8')).toBe(readFileSync(a, 'utf8'))
 
-    const file = JSON.parse(readFileSync(a, 'utf8'))
+    const file = readModels(readFileSync(a, 'utf8'))
     expect(file.format).toBe('design-rules.models/1.0')
     expect(file.models).toHaveLength(4)
     expect(file.models.map((m: { story: string; variant: string; where: string }) => [m.story, m.variant, m.where])).toEqual(

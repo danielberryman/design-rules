@@ -1,13 +1,15 @@
 // family: what run needs from a group of rules. One call measures the drawn page and checks it; how the family
 // collects (in the page, in Node, by a library) stays inside its own module.
 import type { Page } from 'playwright'
-import type { Finding } from './relations.ts'
+import type { Finding, Model } from './relations.ts'
 
 export interface Checked {
   /** Where the findings are: a part (for a box) or the family's name. */
   where: string
   /** True when this is one measured box (it counts in the report's boxes). */
   box?: boolean
+  /** The Model measured for this box, when this family measures one. */
+  model?: Model
   findings: readonly Finding[]
   /** Set when the family did not check here, and why (such as a width its drawing was not drawn for). The report says
    *  each reason once, as a SKIP line before the summary: never a failure. */

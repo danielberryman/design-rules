@@ -153,6 +153,8 @@ never learns how a family measures.
 
 Needs Node 22.18 or later (it runs the TypeScript directly) and Playwright's Chromium (`npx playwright install chromium`).
 
+A `design-rules.models/1.0` file holds the component Models measured across stories and variants; changing the Model shape requires a new format version. Make it with `design-rules models <config> --out <file>`. The Matcher reads this reuse-matching input, which records CLI measurement by convention rather than serving as provenance proof.
+
 Write a config file:
 
 ```ts
