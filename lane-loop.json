@@ -2,12 +2,14 @@
   "mainBranch": "main",
   "setup": [["npm", "ci"], ["mkdir", "-p", "logs"]],
   "steps": {
-    "rule-tests": { "argv": ["{loopPackage}/node_modules/.bin/tsx", "{loopPackage}/lib/ruleTests/run.ts"], "testLock": true }
+    "rule-tests": { "argv": ["{loopPackage}/node_modules/.bin/tsx", "{loopPackage}/lib/ruleTests/run.ts"], "testLock": true },
+    "model-egress": { "argv": ["sh", "-c", "bash \"$HOME/CodeNext/code/scripts/check-model-egress.sh\" --repo . --as design-rules"], "cwd": "repo", "testLock": false }
   },
   "checks": {
     "S1": { "steps": ["rule-tests"] },
     "S2": ["npm", "test"],
-    "S3": ["npm", "run", "typecheck"]
+    "S3": ["npm", "run", "typecheck"],
+    "egress": { "steps": ["model-egress"] }
   },
   "push": "never"
 }
