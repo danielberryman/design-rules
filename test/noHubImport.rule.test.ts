@@ -29,18 +29,18 @@ export function hubReaches(root: string): { file: string; line: number; text: st
 
 const fixtureFindings = [
   'absolute-hub.ts:1',
-  'bare-hub.ts:1',
-  'dynamic-import.ts:1',
+  'bare-hub.js:1',
+  'dynamic-import.js:1',
   'env-bracket.ts:1',
   'env-destructure.ts:1',
   'env-dot.ts:1',
-  'join-root.ts:1',
+  'join-root.js:1',
   'require.cjs:1',
-  'resolve-root.ts:1',
-  'static-export.ts:1',
-  'static-import.ts:1',
-  'today-shape.ts:1',
-  'today-shape.ts:2',
+  'resolve-root.js:1',
+  'static-export.js:1',
+  'static-import.js:1',
+  'today-shape.js:1',
+  'today-shape.js:2',
 ]
 
 describe('no hub import rule', () => {
