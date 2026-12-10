@@ -12,7 +12,7 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await browser?.close()
-})
+}, 30000)
 
 describe('end rows', () => {
   it('runs in Chromium 159, where flex-end computes to flow-end', async () => {
