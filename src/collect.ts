@@ -132,7 +132,7 @@ export function collect(roles: ComponentRoles): Measured[] {
     // A row pushed to the end: its content's left edge is where the words end, not an edge.
     const endRows = [...box.querySelectorAll('*')].flatMap((el) => {
       const s = getComputedStyle(el)
-      return /flex/.test(s.display) && /^row/.test(s.flexDirection) && /^(flex-end|end|right)$/.test(s.justifyContent) ? [rect(el.getBoundingClientRect())] : []
+      return /flex/.test(s.display) && /^row/.test(s.flexDirection) && /^(?:(?:safe|unsafe) )?(?:flex-end|flow-end|end|right)$/.test(s.justifyContent) ? [rect(el.getBoundingClientRect())] : []
     })
     return [...loose.filter((r) => !partRects.some((p) => inside(r, p))), ...partRects].map((r) => (endRows.some((e) => inside(r, e)) ? { ...r, end: true } : r))
   }
