@@ -1,23 +1,28 @@
 // match, screen level: hub's /page screen (src/manual/pageView.tsx) against its drawing, Main.dc.html, tagged with
 // data-part in test/fixtures/Main.tagged.dc.html. Hub is only the first config: the part map below is data.
-// Run from hub (it puts the dev password in HUB_PASSWORD and never prints it):
-//   node scripts/run-verify-script.mjs <design-rules>/src/cli.ts <design-rules>/examples/hub-page.match.config.ts
-import { homedir } from 'node:os'
+// HUB_PAGE_URL=http://127.0.0.1:4010/page/<id> node scripts/run-verify-script.mjs <design-rules>/src/cli.ts <design-rules>/examples/hub-page.match.config.ts
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import type { Config } from '../src/index.ts'
 
-const base = process.env.HUB_URL ?? 'http://127.0.0.1:4010'
+const pageUrl = process.env.HUB_PAGE_URL
+if (!pageUrl) throw new Error(`HUB_PAGE_URL must name a /page/ URL; received ${String(pageUrl)}`)
+
+let url: URL
+try {
+  url = new URL(pageUrl)
+} catch {
+  throw new Error(`HUB_PAGE_URL must be a readable URL; received ${pageUrl}`)
+}
+if (!url.pathname.startsWith('/page/')) {
+  throw new Error(`HUB_PAGE_URL path must start with /page/; received ${url.pathname}`)
+}
+
 const password = process.env.HUB_PASSWORD ?? ''
-const hub = process.env.HUB_DIR ?? resolve(homedir(), 'CodeNext/code/hub')
-// The first manual page with promises, from hub's own screen table (the same sample the screen rules use).
-const { screenUrls } = await import(pathToFileURL(resolve(hub, 'scripts/screenTable.ts')).href)
-const urls = ((await screenUrls(base, password)) as string[]).filter((u) => new URL(u).pathname.startsWith('/page/')).slice(0, 1)
 
 export default {
-  pages: { urls },
+  pages: { urls: [pageUrl] },
   widths: [1440, 1000, 390],
-  login: { url: `${base}/api/auth/login`, password },
+  login: { url: `${url.origin}/api/auth/login`, password },
   rules: { components: 'off', page: 'off', screen: 'off', axe: 'off', words: 'off' },
   match: {
     drawing: resolve(import.meta.dirname, '../test/fixtures/Main.tagged.dc.html'),
