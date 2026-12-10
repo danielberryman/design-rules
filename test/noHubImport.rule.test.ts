@@ -1,4 +1,31 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+
+export const HUB_REACH_SKIPS = ['test/noHubImport.rule.test.ts', 'test/fixtures/noHubImport/']
+
+const codeExtensions = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs'])
+const hubPath = /(?:code\/hub(?:\/|\b)|\/hub(?:\/|(?=['"])))/
+const hubRootUse = /\b(?:resolve|join)\s*\(\s*hub\b/
+
+export function hubReaches(root: string): { file: string; line: number; text: string }[] {
+  const files = execFileSync('git', ['-C', root, 'ls-files'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean)
+  const findings: { file: string; line: number; text: string }[] = []
+
+  for (const file of files) {
+    if (!codeExtensions.has(extname(file))) continue
+    if (HUB_REACH_SKIPS.some((skip) => file === skip || (skip.endsWith('/') && file.startsWith(skip)))) continue
+
+    readFileSync(join(root, file), 'utf8').split('\n').forEach((text, index) => {
+      if (/\bHUB_DIR\b/.test(text) || hubPath.test(text) || hubRootUse.test(text)) {
+        findings.push({ file, line: index + 1, text })
+      }
+    })
+  }
+
+  return findings
+}
 
 const fixtureFindings = [
   'absolute-hub.ts:1',

@@ -18,7 +18,9 @@ async function loadConfig(pageUrl?: string) {
   process.env.HUB_PASSWORD = 'x'
   if (pageUrl === undefined) delete process.env.HUB_PAGE_URL
   else process.env.HUB_PAGE_URL = pageUrl
-  return import(`../examples/hub-page.match.config.ts?t=${Date.now()}-${Math.random()}`)
+  const configUrl = new URL('../examples/hub-page.match.config.ts', import.meta.url)
+  configUrl.searchParams.set('t', `${Date.now()}-${Math.random()}`)
+  return import(/* @vite-ignore */ configUrl.href)
 }
 
 describe('hub page example config', () => {
