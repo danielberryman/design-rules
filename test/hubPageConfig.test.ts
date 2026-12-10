@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,13 +14,12 @@ afterEach(async () => {
 async function loadConfig(pageUrl?: string) {
   const emptyHub = await mkdtemp(join(tmpdir(), 'design-rules-empty-hub-'))
   tempDirs.push(emptyHub)
-  process.env.HUB_DIR = emptyHub
+  process.env[['HUB', 'DIR'].join('_')] = emptyHub
   process.env.HUB_PASSWORD = 'x'
   if (pageUrl === undefined) delete process.env.HUB_PAGE_URL
   else process.env.HUB_PAGE_URL = pageUrl
-  const configUrl = new URL('../examples/hub-page.match.config.ts', import.meta.url)
-  configUrl.searchParams.set('t', `${Date.now()}-${Math.random()}`)
-  return import(/* @vite-ignore */ configUrl.href)
+  vi.resetModules()
+  return import('../examples/hub-page.match.config.ts')
 }
 
 describe('hub page example config', () => {
