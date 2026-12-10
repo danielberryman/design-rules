@@ -28,7 +28,7 @@ describe('the committed CLI bin', () => {
       const config = join(tmp, `${justify}.config.ts`)
       writeFileSync(page, `<!doctype html><html lang="en"><style>
         body{margin:0;font:16px/1.4 sans-serif} main{margin:16px;border:1px solid #888;padding:16px;width:200px}
-        h1,p{margin:0}.row{display:flex;justify-content:${justify}}
+        h1,p{margin:0}.row{display:flex;justify-content:${justify};margin-left:${justify === 'flex-start' ? 2 : 0}px}
       </style><main class="card"><div class="row"><button style="display:block;width:196px">Open as page</button></div>
       <h1>Move</h1><p>Pack the books</p><p>Plan the move</p></main></html>`)
       writeFileSync(config, `export default {
