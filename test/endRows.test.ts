@@ -50,7 +50,7 @@ describe('end rows', () => {
     const html = `<!doctype html><style>
       body{margin:0;font:16px/1.4 sans-serif} p,h1{margin:0}
       main{padding:16px}.card{border:1px solid #888;background:#fff;padding:16px;width:200px}
-    </style><main><div class="card"><div class="row" style="display:flex;justify-content:${justify}">
+    </style><main><div class="card"><div class="row" style="display:flex;justify-content:${justify};margin-left:${skipped ? 0 : 2}px">
       <a style="display:block;width:196px;border:1px solid #888;background:#eee">Open as page</a>
     </div><p>Pack the books</p><p>Plan the move</p></div></main>`
     const page = await browser.newPage({ viewport: { width: 390, height: 640 } })
